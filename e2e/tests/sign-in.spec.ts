@@ -15,7 +15,7 @@ test.describe("someone signed out", () => {
     await expect(page.getByRole("alert")).toHaveText("The email or password is not right.");
 
     await signIn(page, admin.email, admin.password);
-    await expect(page.getByRole("heading", { name: "Household members" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
     await expect(page).toHaveURL(/\/settings$/);
 
     const cookies = await page.context().cookies();

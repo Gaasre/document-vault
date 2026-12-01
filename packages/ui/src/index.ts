@@ -8,5 +8,6 @@ export * from "./choice-field";
 export * from "./confirm-button";
 export * from "./file-drop";
 export * from "./progress-bar";
+export * from "./switch-field";
 export * from "./tags-field";
 export * from "./text-field";

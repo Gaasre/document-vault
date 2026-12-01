@@ -113,7 +113,6 @@ describe("adding a document", () => {
   });
 
   test("waits for uploads still going", async () => {
-    addPerson("Max Mustermann");
     vault.holdUploads = true;
     visit("/new");
     await screen.findByRole("heading", { name: "Add a document" });

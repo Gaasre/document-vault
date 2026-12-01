@@ -2,7 +2,7 @@ import { os } from "../../orpc";
 import type { AuthGuards } from "../accounts/accounts.guards";
 import { createPerson, listPersons, PersonError, type PersonsDeps } from "./persons.service";
 
-/** The persons slice of the contract. */
+/** The persons slice of the contract. The admin's People list is in the accounts module. */
 export function createPersonsRouter(deps: PersonsDeps, guards: AuthGuards) {
   const signedIn = os.use(guards.signedIn);
 
@@ -12,7 +12,8 @@ export function createPersonsRouter(deps: PersonsDeps, guards: AuthGuards) {
 
       create: signedIn.persons.create.handler(({ input, errors }) => {
         try {
-          return createPerson(deps, input.name);
+          const { id, name } = createPerson(deps, input.name);
+          return { id, name };
         } catch (error) {
           if (error instanceof PersonError) throw errors.CONFLICT();
           throw error;

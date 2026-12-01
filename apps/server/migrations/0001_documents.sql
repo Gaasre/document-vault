@@ -17,7 +17,7 @@ CREATE TABLE `document` (
 	`updated_at` integer NOT NULL,
 	FOREIGN KEY (`person_id`) REFERENCES `person`(`id`) ON UPDATE no action ON DELETE restrict,
 	FOREIGN KEY (`type_id`) REFERENCES `doc_type`(`id`) ON UPDATE no action ON DELETE restrict,
-	FOREIGN KEY (`added_by`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE set null
+	FOREIGN KEY (`added_by`) REFERENCES `person`(`id`) ON UPDATE no action ON DELETE set null
 );
 --> statement-breakpoint
 CREATE INDEX `document_person_idx` ON `document` (`person_id`);--> statement-breakpoint
@@ -44,7 +44,7 @@ CREATE TABLE `file` (
 	`uploaded_by` text,
 	`created_at` integer NOT NULL,
 	FOREIGN KEY (`document_id`) REFERENCES `document`(`id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`uploaded_by`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE set null
+	FOREIGN KEY (`uploaded_by`) REFERENCES `person`(`id`) ON UPDATE no action ON DELETE set null
 );
 --> statement-breakpoint
 CREATE INDEX `file_document_idx` ON `file` (`document_id`,`position`);--> statement-breakpoint
@@ -73,10 +73,13 @@ CREATE TABLE `person` (
 	`id` text PRIMARY KEY NOT NULL,
 	`name` text NOT NULL,
 	`name_key` text NOT NULL,
-	`created_at` integer NOT NULL
+	`user_id` text,
+	`created_at` integer NOT NULL,
+	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE set null
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `person_name_key_unique` ON `person` (`name_key`);--> statement-breakpoint
+CREATE UNIQUE INDEX `person_user_id_unique` ON `person` (`user_id`);--> statement-breakpoint
 -- The default document types. Members add their own beside them.
 INSERT INTO `doc_type` (`id`, `name`, `name_key`, `created_at`) VALUES
   ('01a22ee6-b000-74ff-9594-a425e76bc9e4', 'Invoice', 'invoice', 1796083200000),
@@ -86,4 +89,13 @@ INSERT INTO `doc_type` (`id`, `name`, `name_key`, `created_at`) VALUES
   ('01a22ee6-b000-7503-9478-4de3f447e288', 'Tax', 'tax', 1796083200000),
   ('01a22ee6-b000-7504-8fbe-e89e26a25384', 'Medical', 'medical', 1796083200000),
   ('01a22ee6-b000-7505-a768-38fd16f78923', 'Insurance', 'insurance', 1796083200000),
-  ('01a22ee6-b000-7506-ad0b-aa39306f14d9', 'Other', 'other', 1796083200000);
+  ('01a22ee6-b000-7506-ad0b-aa39306f14d9', 'Other', 'other', 1796083200000);--> statement-breakpoint
+-- Everyone who could already sign in becomes a person with that sign-in.
+-- lower() folds only ASCII letters, which is enough for these few names. Accounts
+-- could share a name and persons cannot, so a repeated name gets its id in the key.
+INSERT INTO `person` (`id`, `name`, `name_key`, `user_id`, `created_at`)
+SELECT `id`, `name`,
+  CASE WHEN row_number() OVER (PARTITION BY lower(`name`) ORDER BY `created_at`, `id`) = 1
+    THEN lower(`name`) ELSE lower(`name`) || ' ' || `id` END,
+  `id`, `created_at`
+FROM `user`;

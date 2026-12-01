@@ -1,13 +1,12 @@
 import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
-import { user } from "../accounts/accounts.tables";
 import { docType } from "../doc-types/doc-types.tables";
 import { person } from "../persons/persons.tables";
 
 /**
  * Documents, their files and their tags. The foreign keys reach into the
- * persons, types and accounts modules' tables so the database itself keeps
- * them consistent; the code still goes through those modules' services.
+ * persons and types modules' tables so the database itself keeps them
+ * consistent; the code still goes through those modules' services.
  */
 
 const time = (name: string) => integer(name, { mode: "timestamp_ms" });
@@ -28,8 +27,8 @@ export const document = sqliteTable(
       .references(() => docType.id, { onDelete: "restrict" }),
     /** The document's own calendar date, as YYYY-MM-DD, when it has one. */
     date: text("date"),
-    /** Documents belong to the household: removing the account that added one keeps it. */
-    addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
+    /** The person who added it. Removing that person keeps the document. */
+    addedBy: text("added_by").references(() => person.id, { onDelete: "set null" }),
     createdAt: time("created_at").notNull(),
     updatedAt: time("updated_at").notNull(),
   },
@@ -78,7 +77,8 @@ export const file = sqliteTable(
     sha256: text("sha256").notNull(),
     previewStatus: text("preview_status", { enum: PREVIEW_STATUSES }).notNull().default("none"),
     pageCount: integer("page_count").notNull().default(0),
-    uploadedBy: text("uploaded_by").references(() => user.id, { onDelete: "set null" }),
+    /** The person who uploaded it, the only one who can put it in a document. */
+    uploadedBy: text("uploaded_by").references(() => person.id, { onDelete: "set null" }),
     createdAt: time("created_at").notNull(),
   },
   (table) => [

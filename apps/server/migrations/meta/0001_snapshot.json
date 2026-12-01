@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "79037fb6-35f1-47eb-9d91-5763d541111f",
+  "id": "de66e9af-a4c7-4ae4-ae2a-b8032c1a0c36",
   "prevId": "f01c8943-ad1d-4cbb-b6b1-3ec3a9e620f8",
   "tables": {
     "account": {
@@ -509,10 +509,10 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
-        "document_added_by_user_id_fk": {
-          "name": "document_added_by_user_id_fk",
+        "document_added_by_person_id_fk": {
+          "name": "document_added_by_person_id_fk",
           "tableFrom": "document",
-          "tableTo": "user",
+          "tableTo": "person",
           "columnsFrom": ["added_by"],
           "columnsTo": ["id"],
           "onDelete": "set null",
@@ -684,10 +684,10 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "file_uploaded_by_user_id_fk": {
-          "name": "file_uploaded_by_user_id_fk",
+        "file_uploaded_by_person_id_fk": {
+          "name": "file_uploaded_by_person_id_fk",
           "tableFrom": "file",
-          "tableTo": "user",
+          "tableTo": "person",
           "columnsFrom": ["uploaded_by"],
           "columnsTo": ["id"],
           "onDelete": "set null",
@@ -840,6 +840,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -853,9 +860,24 @@
           "name": "person_name_key_unique",
           "columns": ["name_key"],
           "isUnique": true
+        },
+        "person_user_id_unique": {
+          "name": "person_user_id_unique",
+          "columns": ["user_id"],
+          "isUnique": true
         }
       },
-      "foreignKeys": {},
+      "foreignKeys": {
+        "person_user_id_user_id_fk": {
+          "name": "person_user_id_user_id_fk",
+          "tableFrom": "person",
+          "tableTo": "user",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}

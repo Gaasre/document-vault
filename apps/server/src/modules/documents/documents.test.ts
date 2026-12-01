@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { fakePng } from "@document-vault/fixtures";
-import { createTestApp, testMember } from "../../test/harness";
+import { createTestApp, newTestMember, testMember } from "../../test/harness";
 import { rentalContract, setUpLibrary, typeNamed } from "../../test/library";
 
 const idFront = { bytes: fakePng({ width: 86, height: 54 }), name: "ausweis-vorne.png" };
@@ -68,7 +68,7 @@ describe("saving a document", () => {
     const vault = createTestApp();
     const library = await setUpLibrary(vault);
     const { client, cookie } = library.admin;
-    await client.members.create(testMember);
+    await client.people.create(newTestMember);
     const erikaSession = await vault.signIn(testMember.email, testMember.password);
     const upload = await vault.uploadFile(cookie, rentalContract, "mietvertrag.pdf");
     const details = {
@@ -139,7 +139,7 @@ describe("the library", () => {
   test("is shared: every member sees and opens every document", async () => {
     const vault = createTestApp();
     const library = await setUpLibrary(vault);
-    await library.admin.client.members.create(testMember);
+    await library.admin.client.people.create(newTestMember);
     const erika = await vault.signIn(testMember.email, testMember.password);
     const fromErika = await library.addDocument(undefined, { title: "Erika's payslip" }, erika);
 
@@ -149,18 +149,18 @@ describe("the library", () => {
     expect((await erika.client.documents.list()).items).toHaveLength(1);
   });
 
-  test("keeps a removed member's documents", async () => {
+  test("still says who added it after their sign-in stops", async () => {
     const vault = createTestApp();
     const library = await setUpLibrary(vault);
-    const erika = await library.admin.client.members.create(testMember);
+    const erika = await library.admin.client.people.create(newTestMember);
     const session = await vault.signIn(testMember.email, testMember.password);
     const saved = await library.addDocument(undefined, {}, session);
 
-    await library.admin.client.members.remove({ id: erika.id });
+    await library.admin.client.people.stopSignIn({ id: erika.id });
 
     expect(await library.admin.client.documents.get({ id: saved.id })).toMatchObject({
       title: "Rental contract",
-      addedBy: null,
+      addedBy: testMember.name,
     });
   });
 });

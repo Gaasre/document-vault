@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 vi.mock("../../lib/api", () => import("../../test/fake-api"));
 
 const { App } = await import("../../app");
-const { addAccount, addDocument, addPerson, resetVault, signInAs } = await import("../../test/fake-api");
+const { addAccount, addDocument, resetVault, signInAs } = await import("../../test/fake-api");
 
 const max = { name: "Max Mustermann", email: "max@example.com", password: "correct horse battery staple" };
 
@@ -16,7 +16,6 @@ function visit(path: string) {
 beforeEach(() => {
   addAccount(max, "admin");
   signInAs(max.email);
-  addPerson("Max Mustermann");
 });
 
 afterEach(() => {

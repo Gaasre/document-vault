@@ -2,17 +2,21 @@ import { describe, expect, test } from "bun:test";
 import { createTestApp } from "../../test/harness";
 
 describe("persons", () => {
-  test("start empty, and a member adds them while uploading", async () => {
+  test("are added by any member while adding a document, and listed by name", async () => {
     const vault = createTestApp();
     const { memberSession } = await vault.setUpHousehold();
     const { client } = memberSession;
-    expect(await client.persons.list()).toEqual([]);
 
     const leo = await client.persons.create({ name: "  Leo Mustermann " });
-    const car = await client.persons.create({ name: "Car" });
+    await client.persons.create({ name: "Car" });
 
     expect(leo.name).toBe("Leo Mustermann");
-    expect(await client.persons.list()).toEqual([car, leo]);
+    expect((await client.persons.list()).map(({ name }) => name)).toEqual([
+      "Car",
+      "Erika Mustermann",
+      "Leo Mustermann",
+      "Max Mustermann",
+    ]);
   });
 
   test("never share a name, ignoring case", async () => {

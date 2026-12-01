@@ -8,13 +8,13 @@ Document Vault is a small, self-hosted web app where one household keeps all its
 
 ## Who uses it
 
-| Role   | Who                                                                          | What they can do                                                                                                                            |
-| ------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Admin  | The first account, created on the setup screen of a fresh install            | Everything a member can do, plus creating accounts, setting a new password for a member, and removing accounts. There is exactly one admin. |
-| Member | Everyone the admin creates an account for                                    | Upload, edit, delete, search, preview and download. Everything is shared; there are no private documents.                                   |
-| Person | Anyone or anything a document is about: an adult, a child, the car, the flat | Nothing. A person is a label for filtering, never a permission.                                                                             |
+| Role   | Who                                                                          | What they can do                                                                                                                                                                                |
+| ------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Person | Anyone or anything documents belong to: an adult, a child, the car, the flat | Nothing on their own. A person is a filter, never a permission.                                                                                                                                 |
+| Member | A person who can sign in                                                     | Upload, edit, delete, search, preview and download. Everything is shared; there are no private documents.                                                                                       |
+| Admin  | The first person, created on the setup screen of a fresh install             | Everything a member can do, plus managing the People list: adding people, letting them sign in or stopping it, setting new passwords, renaming and removing people. There is exactly one admin. |
 
-Members sign in with an email and a password. There is no public sign-up and no email sending. One server is one household. Documents belong to the household, so they stay when an account is removed.
+There is one list of people. Members sign in with an email and a password the admin gives them. There is no public sign-up and no email sending. One server is one household. Stopping someone's sign-in keeps them and their documents; a person is removed only once no documents belong to them.
 
 ## Documents
 

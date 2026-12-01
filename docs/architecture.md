@@ -83,7 +83,7 @@ Modules talk to each other only through services. Wiring is plain function argum
 
 The API is written once, in `packages/contract`, as an oRPC contract with Zod schemas. The server implements it and the web app calls it through a typed client, so a renamed field breaks the build, not production. Errors are typed in the contract (`NOT_FOUND`, `CONFLICT`, `FORBIDDEN`, `PAYLOAD_TOO_LARGE`).
 
-Procedure groups: `system`, `setup`, `me`, `members`, `persons`, `types`, `tags` and `documents`. Documents can be listed (newest first, a page at a time by cursor), read and created; editing and deleting arrive with their own feature. Every call carries oRPC's `x-csrf-token` header, which a cross-site form cannot send, and the server refuses calls without it.
+Procedure groups: `system`, `setup`, `me`, `persons`, `people` (the admin's People list), `types`, `tags` and `documents`. Documents can be listed (newest first, a page at a time by cursor), read and created; editing and deleting arrive with their own feature. Every call carries oRPC's `x-csrf-token` header, which a cross-site form cannot send, and the server refuses calls without it.
 
 Bytes do not go through oRPC. Plain Hono routes handle them, because `<img>` tags, caching, range requests and upload progress need ordinary HTTP:
 
@@ -113,7 +113,7 @@ A plain Vite single-page app with no server rendering: the vault sits behind sig
 | `/`              | Library: search box, filters and the list, newest added first |
 | `/new`           | Upload: drop files, order them, fill in the details           |
 | `/documents/:id` | Viewer, details and edit                                      |
-| `/settings`      | Persons, types, and members for the admin                     |
+| `/settings`      | The People list, for the admin                                |
 | `/_ui`           | Component catalog, development builds only                    |
 
 Search text and filters live in the URL (`?q=&person=&type=&tag=&year=`). Reads are async memos over the client inside `<Loading>` boundaries; `isPending()` dims old results instead of flashing a spinner; writes are `action()` generators followed by `refresh()`; reordering and editing use `createOptimisticStore`. Uploads use `XMLHttpRequest` for progress events.
@@ -161,7 +161,7 @@ One FTS5 row per document holds its title, tags, person, type and file text. Eve
 Better Auth owns passwords and sessions; our code owns the household rules. Every procedure and file route requires a session, except `setup.status` and `setup.createAdmin` (and the public `system.info`).
 
 - **First run.** While no user exists, the web app shows `/setup`; `setup.createAdmin` checks again for zero users, and a partial unique index on `user.role` lets the database hold only one admin, so two racing setups cannot both win. The new admin is signed in straight away.
-- **Members.** The admin creates accounts, sets new passwords and removes accounts through Better Auth's admin plugin. Public sign-up is off, and no endpoint changes roles.
+- **People and accounts.** There is one list of people. A person is who documents belong to, and may also sign in: `person.user_id` links them to exactly one Better Auth user. The admin adds people, lets them sign in or stops it, sets new passwords and removes people, through Better Auth's admin plugin for the account side. Stopping sign-in deletes the user and keeps the person and their documents; a person who still has documents cannot be removed. Public sign-up is off, and no endpoint changes roles.
 - **Sessions** are stored in the database and carried by an HttpOnly, SameSite=Lax cookie, marked `Secure` when the request came over HTTPS.
 - **Sign-ins** are rate limited per client IP: ten attempts a minute, after which the server answers 429 with the seconds to wait. Behind Cloudflare the client IP and HTTPS come from Cloudflare's headers, trusted only when `TRUST_PROXY=cloudflare`.
 - **Two addresses.** The vault answers on the public HTTPS address (`PUBLIC_URL`) and on a plain-HTTP local address at home (`LOCAL_URL`). Each keeps its own sign-in. Better Auth has no fixed base URL: each request is checked against the origin it was sent to. When either address is set, `/api` and `/rpc` refuse requests addressed to any other host (421) except `localhost`, which keeps DNS rebinding out.

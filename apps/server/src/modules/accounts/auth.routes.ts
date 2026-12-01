@@ -5,7 +5,7 @@ import { type Auth, CLIENT_IP_HEADER } from "./auth";
 /**
  * The only Better Auth endpoints a browser can reach: signing in and signing out.
  * Everything else Better Auth offers, such as sign-up, role changes or
- * impersonation, stays unreachable; accounts are managed through the members
+ * impersonation, stays unreachable; accounts are managed through the people
  * procedures, which apply the household rules. Unlisted paths fall through to
  * the API's 404.
  */

@@ -10,7 +10,6 @@ import {
 } from "@document-vault/contract";
 import { type Db, inTransaction } from "../../platform/db";
 import type { Storage } from "../../platform/storage";
-import { findMemberName } from "../accounts/accounts.service";
 import { docTypesById, findDocType } from "../doc-types/doc-types.service";
 import type { JobQueue } from "../jobs/jobs.service";
 import { findPerson, personsById } from "../persons/persons.service";
@@ -191,7 +190,7 @@ export function getDocument(deps: DocumentsDeps, id: string): Document | undefin
   if (!row) return undefined;
   const [described] = describe(deps, [row]);
   if (!described) return undefined;
-  const addedBy = row.addedBy === null ? undefined : findMemberName(deps, row.addedBy);
+  const addedBy = row.addedBy === null ? undefined : findPerson(deps, row.addedBy)?.name;
   return { ...described.fields, files: described.files, addedBy: addedBy ?? null };
 }
 

@@ -11,12 +11,13 @@ export const rentalContract = fakePdf([
 ]);
 
 /**
- * A vault with the admin signed in and one person, ready for documents. Its
- * `addDocument` uploads the given files and saves a document from them.
+ * A vault with the admin signed in, ready for documents that belong to the
+ * admin. Its `addDocument` uploads the given files and saves a document from them.
  */
 export async function setUpLibrary(vault: TestVault) {
   const admin = await vault.setUpAdmin();
-  const person = await admin.client.persons.create({ name: "Max Mustermann" });
+  const { id, name } = await admin.client.me.get();
+  const person = { id, name };
   const types = await admin.client.types.list();
 
   async function addDocument(

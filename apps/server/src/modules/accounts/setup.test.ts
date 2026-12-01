@@ -7,7 +7,7 @@ describe("first-run setup", () => {
     expect(await client.setup.status()).toEqual({ needsSetup: true });
   });
 
-  test("creates the admin, who can sign in and is a member like anyone else", async () => {
+  test("creates the admin as the first person, who can sign in", async () => {
     const vault = createTestApp();
 
     const admin = await vault.client.setup.createAdmin({ ...testAdmin, email: " Max@Example.com " });
@@ -16,6 +16,7 @@ describe("first-run setup", () => {
     expect(await vault.client.setup.status()).toEqual({ needsSetup: false });
     const { client } = await vault.signIn(testAdmin.email, testAdmin.password);
     expect(await client.me.get()).toEqual(admin);
+    expect(await client.persons.list()).toEqual([{ id: admin.id, name: testAdmin.name }]);
   });
 
   test("works only once", async () => {

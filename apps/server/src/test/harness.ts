@@ -26,6 +26,12 @@ export const testMember: NewAccount = {
   password: "erikas long passphrase",
 };
 
+/** The test member as the admin adds them to the People list: a person who can sign in. */
+export const newTestMember = {
+  name: testMember.name,
+  signIn: { email: testMember.email, password: testMember.password },
+};
+
 /** Every test app's data folder, removed when the test run ends. */
 const dataDirs: string[] = [];
 process.once("exit", () => {
@@ -121,10 +127,10 @@ export function createTestApp(overrides: Partial<AppDeps> = {}) {
     return signIn(account.email, account.password);
   }
 
-  /** Sets up the admin, who creates a member; returns both signed in. */
+  /** Sets up the admin, who adds a member who can sign in; returns both signed in. */
   async function setUpHousehold() {
     const admin = await setUpAdmin();
-    const member = await admin.client.members.create(testMember);
+    const member = await admin.client.people.create(newTestMember);
     return { admin, member, memberSession: await signIn(testMember.email, testMember.password) };
   }
 

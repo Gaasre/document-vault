@@ -11,7 +11,7 @@ A small, self-hosted vault for a household's documents. Upload an ID scan, a pay
 - Reads the text in PDFs and photos (PDF, JPG, PNG, HEIC) in English, French, German and Arabic.
 - Finds documents with one search box over titles, tags and that text, filtered by person, type, tag and year.
 - Previews PDFs and photos in the browser and downloads the originals unchanged.
-- Works in desktop and phone browsers. Everything is shared within the household; the admin creates the other accounts.
+- Works in desktop and phone browsers. Everything is shared within the household; the admin decides who else can sign in.
 
 It deliberately leaves out AI, notifications, folders, share links and multi-household setups. [docs/product.md](docs/product.md) lists the full scope.
 

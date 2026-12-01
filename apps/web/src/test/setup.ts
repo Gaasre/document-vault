@@ -13,3 +13,19 @@ document.head.append(
 
 // The router scrolls to the top after each navigation; jsdom does not scroll.
 window.scrollTo = () => {};
+
+// jsdom does not scroll, so there is nothing to bring into view.
+Element.prototype.scrollIntoView ??= () => {};
+
+// jsdom has no media queries: each answers no, as on a wide screen that allows motion.
+window.matchMedia ??= (query: string) =>
+  ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  }) as MediaQueryList;

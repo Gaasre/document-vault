@@ -1,0 +1,33 @@
+@layer components {
+  .track {
+    display: inline-flex;
+    gap: 2px;
+    padding: var(--space-1);
+    border-radius: var(--radius-full);
+    background: var(--color-fill);
+  }
+
+  .segment {
+    height: var(--control-sm);
+    padding: 0 18px;
+    border-radius: var(--radius-full);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+    transition:
+      color var(--motion-fast) var(--ease-out),
+      background-color var(--motion-fast) var(--ease-out),
+      box-shadow var(--motion-base) var(--ease-out);
+  }
+
+  .segment:hover {
+    color: var(--color-text);
+  }
+
+  .segment[aria-pressed="true"] {
+    background: var(--color-segment-on);
+    color: var(--color-text);
+    box-shadow: var(--shadow-pill);
+  }
+}

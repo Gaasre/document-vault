@@ -4,7 +4,9 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-4);
-    min-height: var(--control-md);
+    min-height: 50px;
+    padding: 0 var(--space-1) 0 var(--space-4);
+    font-size: var(--text-md);
   }
 
   .label {
@@ -12,16 +14,15 @@
   }
 
   .switch {
-    flex: none;
     position: relative;
-    width: calc(var(--space-10) + var(--space-2));
-    height: var(--space-8);
-    padding: 0;
-    border: 0;
+    flex: none;
+    width: 48px;
+    height: 30px;
+    margin-inline-end: 6px;
     border-radius: var(--radius-full);
-    background: var(--color-border-strong);
+    background: var(--color-surface-hover);
     cursor: pointer;
-    transition: background var(--motion-base) var(--ease-out);
+    transition: background-color var(--motion-base) var(--ease-out);
   }
 
   .switch[data-checked] {
@@ -30,21 +31,34 @@
 
   .thumb {
     position: absolute;
-    top: var(--space-1);
-    left: var(--space-1);
-    width: var(--space-6);
-    height: var(--space-6);
+    top: 3px;
+    inset-inline-start: 3px;
+    width: 24px;
+    height: 24px;
     border-radius: var(--radius-full);
-    background: var(--color-surface);
-    box-shadow: var(--shadow-raised);
-    transition: translate var(--motion-base) var(--ease-spring);
+    background: var(--color-knob);
+    box-shadow: var(--shadow-knob);
+    transition:
+      translate var(--motion-slow) var(--ease-spring),
+      width var(--motion-base) var(--ease-out),
+      background-color var(--motion-base) var(--ease-out);
   }
 
   .thumb[data-checked] {
-    translate: var(--space-4) 0;
+    translate: 18px 0;
+    background: var(--color-on-accent);
+  }
+
+  /* While pressed the knob stretches toward where it will go. */
+  .switch:active .thumb {
+    width: 28px;
+  }
+
+  .switch:active .thumb[data-checked] {
+    translate: 14px 0;
   }
 
   :dir(rtl) .thumb[data-checked] {
-    translate: calc(-1 * var(--space-4)) 0;
+    translate: -18px 0;
   }
 }

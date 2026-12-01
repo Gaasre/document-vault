@@ -1,0 +1,48 @@
+@layer components {
+  .mark {
+    --gap: var(--color-logo-gap);
+    overflow: visible;
+  }
+
+  .mark[data-on="page"] {
+    --gap: var(--color-bg);
+  }
+
+  .mark rect {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    stroke: var(--gap);
+    stroke-width: 1.3px;
+    paint-order: stroke;
+    transition: transform var(--motion-slow) var(--ease-spring);
+  }
+
+  .mark rect:first-child {
+    transform: translateX(-1.6px) rotate(-19deg);
+    fill: color-mix(in srgb, currentColor 42%, var(--gap));
+  }
+
+  .mark rect:last-child {
+    transform: translateX(1.6px) rotate(19deg);
+  }
+
+  :is(a, button):hover > .mark rect:first-child {
+    transform: translateX(-1.6px) rotate(-28deg);
+  }
+
+  :is(a, button):hover > .mark rect:last-child {
+    transform: translateX(1.6px) rotate(28deg);
+  }
+
+  /* On arrival the sheets open from a closed stack, slowly, after a short pause. */
+  .mark[data-arrive] rect {
+    transition-duration: 700ms;
+    transition-delay: 160ms;
+  }
+
+  @starting-style {
+    .mark[data-arrive] rect:is(:first-child, :last-child) {
+      transform: none;
+    }
+  }
+}

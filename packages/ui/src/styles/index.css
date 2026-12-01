@@ -12,3 +12,4 @@
 /* tokens.css declares its own @layer base. */
 @import "./tokens.css";
 @import "./base.css" layer(base);
+@import "./motion.css" layer(base);

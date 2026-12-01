@@ -1,0 +1,108 @@
+@layer components {
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-dialog);
+    background: var(--color-overlay);
+    -webkit-backdrop-filter: var(--blur-overlay);
+    backdrop-filter: var(--blur-overlay);
+    transition: opacity var(--motion-base) var(--ease-out);
+  }
+
+  .backdrop:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+  }
+
+  .dialog {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-dialog);
+    width: min(400px, calc(100% - 40px));
+    height: fit-content;
+    max-height: calc(100% - 40px);
+    margin: auto;
+    padding: 26px 26px 22px;
+    overflow: auto;
+    border: 0;
+    border-radius: var(--radius-dialog);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--shadow-dialog);
+    transition:
+      opacity var(--motion-base) var(--ease-out),
+      transform var(--motion-slow) var(--ease-spring);
+  }
+
+  .dialog:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+    transform: translateY(16px) scale(0.95);
+  }
+
+  .form {
+    display: grid;
+  }
+
+  .title {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-bold);
+    line-height: 1.2;
+    letter-spacing: var(--tracking-title);
+    text-wrap: balance;
+  }
+
+  .description {
+    margin-top: 6px;
+    color: var(--color-text-muted);
+    font-size: var(--text-base);
+    line-height: var(--leading-normal);
+  }
+
+  .body {
+    display: grid;
+    gap: 10px;
+    margin-top: 18px;
+  }
+
+  .error {
+    margin: 10px var(--space-1) 0;
+    color: var(--color-danger);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-normal);
+  }
+
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    margin-top: 22px;
+  }
+
+  /* On a phone the dialog is a sheet pinned to the bottom, its buttons stacked. */
+  @media (max-width: 720px) {
+    .dialog {
+      inset: auto 0 0;
+      width: 100%;
+      max-height: calc(100% - 40px);
+      padding: 26px max(20px, env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px))
+        max(20px, env(safe-area-inset-left, 0px));
+      border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+    }
+
+    .dialog:is([data-starting-style], [data-ending-style]) {
+      opacity: 1;
+      transform: translateY(100%);
+    }
+
+    .actions {
+      flex-direction: column-reverse;
+      gap: 6px;
+    }
+
+    .actions > * {
+      width: 100%;
+      height: 50px;
+      font-size: var(--text-md);
+    }
+  }
+}

@@ -1,9 +1,13 @@
-import { Button } from "@document-vault/ui";
+import { Button, Toasts } from "@document-vault/ui";
 import { Errored, Loading } from "solid-js";
 import styles from "./app.module.css";
 import { errorMessage } from "./lib/errors";
 import { SessionProvider } from "./lib/session";
+import { applyTheme } from "./lib/theme";
+import { TransitionLinks } from "./lib/view-transition";
 import { Router } from "./router";
+
+applyTheme();
 
 /**
  * The whole app. The root layout loads the session once; lazy routes and
@@ -15,7 +19,9 @@ export function App() {
       {(props) => (
         <Errored fallback={(error, retry) => <Failure message={errorMessage(error())} retry={retry} />}>
           <SessionProvider>
+            <TransitionLinks />
             <Loading>{props.children}</Loading>
+            <Toasts />
           </SessionProvider>
         </Errored>
       )}
@@ -26,13 +32,11 @@ export function App() {
 function Failure(props: { message: string; retry: () => void }) {
   return (
     <main class={styles.failure}>
-      <h1>Something went wrong</h1>
-      <p>{props.message}</p>
-      <div>
-        <Button variant="primary" onClick={() => props.retry()}>
-          Try again
-        </Button>
-      </div>
+      <h1 class={styles.failureTitle}>Something went wrong</h1>
+      <p class={styles.failureLine}>{props.message}</p>
+      <Button variant="primary" onClick={() => props.retry()}>
+        Try again
+      </Button>
     </main>
   );
 }

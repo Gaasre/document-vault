@@ -39,3 +39,20 @@ export function createPeople() {
 }
 
 export type PeopleActions = Omit<ReturnType<typeof createPeople>, "people">;
+
+/** The types documents can have, and adding one. */
+export function createTypes() {
+  const types = createMemo(() => api.types.list());
+
+  const add = action(function* (name: string) {
+    yield api.types.create({ name });
+    refresh(types);
+  });
+
+  return { types, add };
+}
+
+/** The vault's version, for the line at the bottom of Settings. */
+export function createSystemInfo() {
+  return createMemo(() => api.system.info());
+}

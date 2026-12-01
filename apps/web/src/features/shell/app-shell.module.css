@@ -1,58 +1,158 @@
 @layer app {
-  .shell {
-    min-height: 100dvh;
-  }
-
-  .header {
+  .island {
+    position: relative;
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    max-width: var(--page-max-width);
+    width: min(var(--page-narrow-width), 100%);
+    height: var(--control-island);
     margin-inline: auto;
-    padding: var(--space-3) var(--page-gutter);
-    border-bottom: var(--border-thin) solid var(--color-border);
-  }
-
-  .brand {
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--color-glass);
     color: var(--color-text);
-    font-family: var(--font-display);
-    font-weight: var(--weight-bold);
-    text-decoration: none;
+    -webkit-backdrop-filter: var(--blur-glass);
+    backdrop-filter: var(--blur-glass);
+    box-shadow: var(--shadow-float), var(--edge-glass);
+    view-transition-name: island;
+    transition:
+      box-shadow var(--motion-slow) var(--ease-out),
+      transform var(--motion-slow) var(--ease-spring);
   }
 
-  .nav {
-    display: flex;
-    flex-wrap: wrap;
+  /* While a screen opens or closes, the island belongs to the library underneath. */
+  :global(:root[data-view-transition]) .island {
+    view-transition-name: none;
+  }
+
+  .island[data-scrolled] {
+    box-shadow: var(--shadow-popup), var(--edge-glass);
+  }
+
+  .island:has(input:focus) {
+    box-shadow: var(--shadow-popup), var(--edge-glass), var(--ring-soft);
+    transform: scale(1.012);
+  }
+
+  .home {
+    display: inline-flex;
+    flex: none;
     align-items: center;
-    gap: var(--space-4);
+    gap: 7px;
+    height: var(--control-island-inner);
+    padding: 0 13px 0 9px;
+    border-radius: var(--radius-full);
+    color: inherit;
+    font-size: var(--text-md);
+    font-weight: var(--weight-bold);
+    letter-spacing: var(--tracking-title);
+    text-decoration: none;
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      transform var(--motion-base) var(--ease-spring);
+  }
+
+  .home:hover {
+    background: var(--color-fill);
+  }
+
+  .home:active {
+    transform: scale(0.96);
+  }
+
+  .search {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+  }
+
+  .add {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--control-island-inner);
+    height: var(--control-island-inner);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-full);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+    box-shadow: 0 8px 16px -8px rgb(from var(--color-shade) r g b / 0.55);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    text-decoration: none;
+    white-space: nowrap;
+    transition:
+      transform var(--motion-base) var(--ease-spring),
+      padding var(--motion-slow) var(--ease-spring);
+  }
+
+  .add svg {
+    transition: transform var(--motion-slow) var(--ease-spring);
+  }
+
+  .add:active {
+    transform: scale(0.93);
+  }
+
+  .add:focus-visible {
+    outline-offset: 2px;
+  }
+
+  .addLabel {
+    max-width: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition:
+      max-width var(--motion-slow) var(--ease-out),
+      opacity var(--motion-base) var(--ease-out),
+      margin var(--motion-slow) var(--ease-out);
+  }
+
+  @media (hover: hover) and (min-width: 721px) {
+    .add:hover,
+    .add:focus-visible {
+      padding: 0 17px 0 13px;
+    }
+
+    .add:hover .addLabel,
+    .add:focus-visible .addLabel {
+      max-width: 120px;
+      margin-inline-start: 7px;
+      opacity: 1;
+    }
+
+    .add:hover svg {
+      transform: rotate(90deg);
+    }
+  }
+
+  /* The account button sits a little apart from Add. */
+  .island > :last-child {
+    margin-inline-start: 6px;
   }
 
   .link {
-    color: var(--color-accent);
+    color: var(--color-text);
   }
 
-  .link[aria-current="page"] {
-    font-weight: var(--weight-bold);
-  }
+  @media (max-width: 720px) {
+    .island {
+      width: 100%;
+      padding: 0 7px;
+    }
 
-  .member {
-    color: var(--color-text-muted);
-    font-size: var(--text-sm);
-  }
+    .home {
+      padding: 0 5px 0 7px;
+    }
 
-  .notice {
-    max-width: var(--page-max-width);
-    margin-inline: auto;
-    padding: var(--space-3) var(--page-gutter) 0;
-  }
+    .word {
+      display: none;
+    }
 
-  .notFound {
-    display: grid;
-    gap: var(--space-2);
-    max-width: 48rem;
-    margin-inline: auto;
-    padding: var(--space-8) var(--page-gutter);
+    .add {
+      width: var(--control-island-inner);
+      padding: 0;
+    }
   }
 }

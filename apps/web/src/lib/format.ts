@@ -27,11 +27,15 @@ export function formatDay(moment: Date): string {
   return dayFormat.format(moment);
 }
 
-/** A title to start from: the file's name without its extension, with underscores as spaces. */
+/**
+ * A title to start from: the file's name without its extension, dashes and
+ * underscores as spaces, and a capital first letter: "rental_contract.pdf"
+ * becomes "Rental contract".
+ */
 export function titleFromFileName(name: string): string {
   const dot = name.lastIndexOf(".");
-  const base = dot > 0 ? name.slice(0, dot) : name;
-  return base.replace(/_+/g, " ").replace(/\s+/g, " ").trim();
+  const base = (dot > 0 ? name.slice(0, dot) : name).replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
+  return base.charAt(0).toLocaleUpperCase() + base.slice(1);
 }
 
 /** "PDF", "DOCX", or "" for a name without an extension. */

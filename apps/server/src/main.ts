@@ -7,6 +7,7 @@ import { migrateDatabase, openDatabase } from "./platform/db";
 import { createLogger } from "./platform/logger";
 import { createPreviewTools, missingPreviewTools } from "./platform/preview-tools";
 import { loadOrCreateSecret } from "./platform/secret";
+import { createTextTools, missingTextTools } from "./platform/text-tools";
 
 const config = loadOrExit();
 const logger = createLogger(config.logLevel);
@@ -31,6 +32,10 @@ const missingTools = missingPreviewTools();
 if (missingTools.length > 0) {
   logger.warn("previews will fail until these tools are installed", { missing: missingTools });
 }
+const missingReaders = missingTextTools();
+if (missingReaders.length > 0) {
+  logger.warn("reading text will fail until these tools are installed", { missing: missingReaders });
+}
 
 const { app, background } = createApp({
   version: config.version,
@@ -39,6 +44,7 @@ const { app, background } = createApp({
   dataDir: config.dataDir,
   maxUploadBytes: config.maxUploadBytes,
   previewTools: createPreviewTools(),
+  textTools: createTextTools(config.ocrLanguages),
   authSecret,
   allowedOrigins: allowedOrigins(config),
   trustProxy: config.trustProxy,

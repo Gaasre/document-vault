@@ -1,5 +1,5 @@
 import { foldName, type Person } from "@document-vault/contract";
-import type { Db } from "../../platform/db";
+import { type Db, inTransaction } from "../../platform/db";
 import {
   deletePersonRow,
   findPersonRow,
@@ -21,6 +21,11 @@ import {
 
 export interface PersonsDeps {
   db: Db;
+  /**
+   * Runs inside a rename's transaction, so what holds a person's name, such
+   * as the search index, changes with it.
+   */
+  onRename?: ((personId: string) => void) | undefined;
 }
 
 /** A person with the account they sign in with, for the accounts module. */
@@ -75,8 +80,11 @@ export function createPerson(deps: PersonsDeps, name: string, userId: string | n
 }
 
 export function renamePerson(deps: PersonsDeps, id: string, name: string) {
-  if (!findPersonRow(deps.db, id)) throw new PersonError("not-found");
-  if (!renamePersonRow(deps.db, id, name, foldName(name))) throw new PersonError("name-taken");
+  inTransaction(deps.db, () => {
+    if (!findPersonRow(deps.db, id)) throw new PersonError("not-found");
+    if (!renamePersonRow(deps.db, id, name, foldName(name))) throw new PersonError("name-taken");
+    deps.onRename?.(id);
+  });
 }
 
 /** Links a person to the account they sign in with, or unlinks them with null. */

@@ -12,14 +12,21 @@ import { createRouteGuard } from "./modules/accounts/accounts.guards";
 import { createAuth, type SignInLimit } from "./modules/accounts/auth";
 import { authRoutes } from "./modules/accounts/auth.routes";
 import { documentsRoutes } from "./modules/documents/documents.routes";
-import { type DocumentsDeps, removeStaleUploads } from "./modules/documents/documents.service";
+import {
+  type DocumentsDeps,
+  rebuildSearchIndexIfStale,
+  reindexDocumentsOf,
+  removeStaleUploads,
+} from "./modules/documents/documents.service";
 import { createJobQueue, createWorker } from "./modules/jobs/jobs.service";
 import { previewJob } from "./modules/previews/previews.service";
+import { textJob } from "./modules/text/text.service";
 import { type ClientEnv, isAllowedOrigin, readClient, type TrustProxy } from "./platform/client";
 import type { Db } from "./platform/db";
 import type { Logger } from "./platform/logger";
 import type { PreviewTools } from "./platform/preview-tools";
 import { createStorage } from "./platform/storage";
+import type { TextTools } from "./platform/text-tools";
 import { webAppRoutes } from "./platform/web-app";
 import { createRouter } from "./router";
 
@@ -34,6 +41,8 @@ export interface AppDeps {
   maxUploadBytes: number;
   /** poppler and libheif, or a fake in tests. */
   previewTools: PreviewTools;
+  /** poppler and Tesseract, or a fake in tests. */
+  textTools: TextTools;
   /** Signs session cookies; generated into the data folder on first start. */
   authSecret: string;
   /** PUBLIC_URL and LOCAL_URL, those that are set. The API answers on these, or anywhere when empty. */
@@ -48,10 +57,13 @@ export interface AppDeps {
 
 /** Work the vault does on its own, outside any request. */
 export interface Background {
-  /** Starts the job worker, and removes unclaimed uploads now and every hour. */
+  /**
+   * Brings the search index up to date if it fell behind, starts the job
+   * worker, and removes unclaimed uploads now and every hour.
+   */
   start(): void;
   stop(): Promise<void>;
-  /** Runs every job due at `now`, such as previews; returns how many ran. */
+  /** Runs every job due at `now`, such as previews and reading text; returns how many ran. */
   runJobs(now?: number): Promise<number>;
   /** Removes uploads no document claimed within a day; returns how many. */
   removeStaleUploads(now?: number): Promise<number>;
@@ -79,14 +91,22 @@ export function createApp(deps: AppDeps): Vault {
     logger: deps.logger,
     signInLimit: deps.signInLimit,
   });
-  const accounts = { db: deps.db, auth };
   const storage = createStorage(deps.dataDir);
   const jobs = createJobQueue(deps.db);
   const documents: DocumentsDeps = { db: deps.db, storage, jobs, maxUploadBytes: deps.maxUploadBytes };
+  // A person's name is in their documents' search entries.
+  const accounts = {
+    db: deps.db,
+    auth,
+    onRename: (personId: string) => reindexDocumentsOf(documents, personId),
+  };
   const worker = createWorker({
     queue: jobs,
     logger: deps.logger,
-    handlers: { preview: previewJob({ documents, storage, tools: deps.previewTools }) },
+    handlers: {
+      preview: previewJob({ documents, storage, tools: deps.previewTools }),
+      text: textJob({ documents, storage, tools: deps.textTools, previewTools: deps.previewTools }),
+    },
   });
   const router = createRouter({
     db: deps.db,
@@ -185,6 +205,8 @@ export function createApp(deps: AppDeps): Vault {
 
   const background: Background = {
     start() {
+      const indexed = rebuildSearchIndexIfStale(documents);
+      if (indexed > 0) deps.logger.info("rebuilt the search index", { documents: indexed });
       worker.start();
       const run = () =>
         cleanUp().catch((error) => deps.logger.error("cleaning up uploads failed", { error: String(error) }));

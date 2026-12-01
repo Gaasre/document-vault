@@ -2,7 +2,9 @@ import {
   type ApiClient,
   type DocType,
   type Document,
+  type DocumentFacets,
   type DocumentFile,
+  type DocumentFilter,
   type DocumentSummary,
   foldName,
   type Member,
@@ -32,6 +34,8 @@ interface FakePerson extends Person {
 
 interface StoredDocument extends Omit<Document, "files"> {
   fileIds: string[];
+  /** The text read from its files, for search. */
+  text: string;
 }
 
 const DEFAULT_TYPES = ["Invoice", "Contract", "ID", "Payslip", "Tax", "Medical", "Insurance", "Other"];
@@ -90,10 +94,11 @@ export function addPerson(name: string): Person {
 
 /**
  * Puts a saved document in the vault directly, as if it had been added
- * earlier. Its files' previews are ready unless the test says otherwise.
+ * earlier. Its files' previews and text are ready unless the test says
+ * otherwise; `text` is what was read from them.
  */
 export function addDocument(
-  details: Partial<Omit<NewDocument, "fileIds">> & { title: string },
+  details: Partial<Omit<NewDocument, "fileIds">> & { title: string; text?: string },
   files: Partial<DocumentFile>[] = [{}],
 ): Document {
   const person = vault.persons.find((candidate) => candidate.id === details.personId) ?? vault.persons[0];
@@ -103,12 +108,13 @@ export function addDocument(
       ...fakeFile(file.name ?? "scan.pdf", 2048),
       preview: "ready" as const,
       pages: 1,
+      text: "ready" as const,
       ...file,
     };
     vault.files.set(stored.id, { ...stored, documentId: null });
     return stored.id;
   });
-  return saveDocument(vault.signedInId ?? "", {
+  const saved = saveDocument(vault.signedInId ?? "", {
     title: details.title,
     personId: person.id,
     typeId: details.typeId ?? "type-contract",
@@ -116,6 +122,9 @@ export function addDocument(
     tags: details.tags ?? [],
     fileIds,
   });
+  const stored = vault.documents.find((document) => document.id === saved.id);
+  if (stored) stored.text = details.text ?? "";
+  return saved;
 }
 
 /** Makes every pending preview ready, as the vault's background work would, with this many pages each. */
@@ -190,6 +199,7 @@ function saveDocument(memberId: string, input: NewDocument): Document {
     if (!file) continue;
     file.documentId = id;
     if (file.preview === "none" && PREVIEWED.test(file.name)) file.preview = "pending";
+    if (file.text === "none" && PREVIEWED.test(file.name)) file.text = "pending";
   }
   vault.documents.unshift({
     id,
@@ -201,6 +211,7 @@ function saveDocument(memberId: string, input: NewDocument): Document {
     createdAt: new Date(Date.UTC(2026, 11, 1, 12, nextId)),
     addedBy: vault.persons.find((candidate) => candidate.id === memberId)?.name ?? null,
     fileIds: [...input.fileIds],
+    text: "",
   });
   return documentById(id);
 }
@@ -217,16 +228,86 @@ function filesOf(document: StoredDocument): DocumentFile[] {
 function documentById(id: string): Document {
   const document = vault.documents.find((candidate) => candidate.id === id);
   if (!document) throw defined("NOT_FOUND", "This document is no longer in the vault.");
-  const { fileIds: _fileIds, ...fields } = document;
+  const { fileIds: _fileIds, text: _text, ...fields } = document;
   return { ...fields, files: filesOf(document) };
 }
 
-function summaryOf(document: StoredDocument): DocumentSummary {
-  const { fileIds: _fileIds, addedBy: _addedBy, ...fields } = document;
+function summaryOf(document: StoredDocument, terms: string[] = []): DocumentSummary {
+  const { fileIds: _fileIds, addedBy: _addedBy, text, ...fields } = document;
   const files = filesOf(document);
   const [cover] = files;
   if (!cover) throw new Error(`document ${document.id} has no files`);
-  return { ...fields, cover, fileCount: files.length };
+  return {
+    ...fields,
+    cover,
+    fileCount: files.length,
+    readingText: files.some((file) => file.text === "pending"),
+    snippet: snippetOf(text, terms),
+  };
+}
+
+/** Words folded the way the server compares them, roughly: lowercase and without accents. */
+function wordsOf(text: string): string[] {
+  return (
+    text
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/\p{M}/gu, "")
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+/** Whether a folded word is one of the terms, or starts with the last one. */
+function isTerm(word: string, term: string, terms: string[]): boolean {
+  return term === terms.at(-1) ? word.startsWith(term) : word === term;
+}
+
+/** Every term is a word of the text, the last one the start of a word. */
+function hasTerms(text: string, terms: string[]): boolean {
+  const words = wordsOf(text);
+  return terms.every((term) => words.some((word) => isTerm(word, term, terms)));
+}
+
+/** The first matching word of the text with what stands around it. */
+function snippetOf(text: string, terms: string[]): DocumentSummary["snippet"] {
+  for (const found of text.matchAll(/[\p{L}\p{N}]+/gu)) {
+    const [word = ""] = wordsOf(found[0]);
+    if (!terms.some((term) => isTerm(word, term, terms))) continue;
+    const end = found.index + found[0].length;
+    return [
+      { text: text.slice(0, found.index), match: false },
+      { text: found[0], match: true },
+      { text: text.slice(end), match: false },
+    ].filter((part) => part.text);
+  }
+  return null;
+}
+
+type FilterKind = "person" | "type" | "tag" | "year";
+
+/** The documents that pass the search and the filters, leaving out the `except` kind, newest first. */
+function filtered(filter: DocumentFilter = {}, except?: FilterKind): StoredDocument[] {
+  const terms = wordsOf(filter.q ?? "");
+  const on = (kind: FilterKind, value: unknown) => value !== undefined && kind !== except;
+  return vault.documents.filter(
+    (document) =>
+      hasTerms(
+        [document.title, ...document.tags, document.person.name, document.type.name, document.text].join(" "),
+        terms,
+      ) &&
+      (!on("person", filter.personId) || document.person.id === filter.personId) &&
+      (!on("type", filter.typeId) || document.type.id === filter.typeId) &&
+      (!on("year", filter.year) || document.date?.startsWith(`${filter.year}-`)) &&
+      (!on("tag", filter.tag) || document.tags.some((tag) => foldName(tag) === foldName(filter.tag ?? ""))),
+  );
+}
+
+function countBy(documents: StoredDocument[], key: (document: StoredDocument) => string[]) {
+  const counts = new Map<string, number>();
+  for (const document of documents) {
+    for (const value of key(document)) counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  return counts;
 }
 
 function findByEmail(email: string) {
@@ -379,16 +460,43 @@ const fakeApi = {
     },
   },
   documents: {
-    list: async (input: { cursor?: string; limit?: number } = {}) => {
+    list: async (input: DocumentFilter & { cursor?: string; limit?: number } = {}) => {
       await reachable();
       signedIn();
+      const documents = filtered(input);
+      const terms = wordsOf(input.q ?? "");
       const limit = input.limit ?? 48;
-      const start = input.cursor
-        ? vault.documents.findIndex((document) => document.id === input.cursor) + 1
-        : 0;
-      const page = vault.documents.slice(start, start + limit);
-      const more = start + limit < vault.documents.length;
-      return { items: page.map(summaryOf), nextCursor: more ? (page.at(-1)?.id ?? null) : null };
+      const start = input.cursor ? documents.findIndex((document) => document.id === input.cursor) + 1 : 0;
+      const page = documents.slice(start, start + limit);
+      const more = start + limit < documents.length;
+      return {
+        items: page.map((document) => summaryOf(document, terms)),
+        nextCursor: more ? (page.at(-1)?.id ?? null) : null,
+      };
+    },
+    facets: async (input: DocumentFilter = {}): Promise<DocumentFacets> => {
+      await reachable();
+      signedIn();
+      const persons = countBy(filtered(input, "person"), (document) => [document.person.id]);
+      const types = countBy(filtered(input, "type"), (document) => [document.type.id]);
+      const tags = countBy(filtered(input, "tag"), (document) => document.tags);
+      const years = countBy(filtered(input, "year"), (document) =>
+        document.date ? [document.date.slice(0, 4)] : [],
+      );
+      const mostUsedFirst = (a: { name: string; count: number }, b: { name: string; count: number }) =>
+        b.count - a.count || byName(a, b);
+      return {
+        persons: vault.persons
+          .map(({ id, name }) => ({ id, name, count: persons.get(id) ?? 0 }))
+          .sort(byName),
+        types: vault.types
+          .flatMap((type) => (types.has(type.id) ? [{ ...type, count: types.get(type.id) ?? 0 }] : []))
+          .sort(mostUsedFirst),
+        tags: [...tags].map(([name, count]) => ({ name, count })).sort(mostUsedFirst),
+        years: [...years]
+          .map(([year, count]) => ({ year: Number(year), count }))
+          .sort((a, b) => b.year - a.year),
+      };
     },
     get: async ({ id }: { id: string }) => {
       await reachable();
@@ -436,7 +544,7 @@ export const uploads = {
     if (vault.refuseUploadsWith) throw new UploadFailed(vault.refuseUploadsWith);
     options.onProgress?.(1);
     const uploaded = fakeFile(file.name, file.size);
-    vault.files.set(uploaded.id, { ...uploaded, preview: "none", pages: 0, documentId: null });
+    vault.files.set(uploaded.id, { ...uploaded, preview: "none", pages: 0, text: "none", documentId: null });
     return uploaded;
   },
 };

@@ -1,12 +1,21 @@
-import { cleanup, render, screen, within } from "@solidjs/testing-library";
+import { cleanup, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.mock("../../lib/api", () => import("../../test/fake-api"));
 
 const { App } = await import("../../app");
 const { addAccount, addDocument, resetVault, signInAs } = await import("../../test/fake-api");
+const { type } = await import("../../test/dom");
 
 const max = { name: "Max Mustermann", email: "max@example.com", password: "correct horse battery staple" };
+
+function cardTitles() {
+  const list = screen.queryByRole("list", { name: "Documents" });
+  if (!list) return [];
+  return within(list)
+    .getAllByRole("link")
+    .map((card) => card.querySelector(":scope > span")?.textContent);
+}
 
 function visit(path: string) {
   window.history.replaceState(null, "", path);
@@ -57,5 +66,28 @@ describe("the library", () => {
     const more = await screen.findByRole("list", { name: "More documents" });
     expect(within(more).getAllByRole("link")).toHaveLength(2);
     expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+});
+
+describe("searching the library", () => {
+  test("lists the documents that contain the typed words, with where they were found", async () => {
+    addDocument({ title: "Payslip March" });
+    addDocument({ title: "Rental contract", text: "Mietvertrag, Musterstraße 1, Musterstadt" });
+    visit("/");
+    await screen.findByRole("list", { name: "Documents" });
+
+    type("Search", "musterstr");
+
+    await waitFor(() => expect(cardTitles()).toEqual(["Rental contract"]));
+    expect(window.location.search).toBe("?q=musterstr");
+    expect(screen.getByText("Musterstraße").tagName).toBe("MARK");
+  });
+
+  test("starts from the search in the address, and says when nothing matches", async () => {
+    addDocument({ title: "Payslip March" });
+    visit("/?q=zahnarzt");
+
+    expect(await screen.findByText("No document contains “zahnarzt”")).toBeTruthy();
+    expect((screen.getByLabelText("Search") as HTMLInputElement).value).toBe("zahnarzt");
   });
 });

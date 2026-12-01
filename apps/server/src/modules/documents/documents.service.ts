@@ -2,7 +2,9 @@ import { mkdir, open, readdir, rename, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   type Document,
+  type DocumentFacets,
   type DocumentFile,
+  type DocumentFilter,
   type DocumentSummary,
   foldName,
   type NewDocument,
@@ -12,33 +14,50 @@ import { type Db, inTransaction } from "../../platform/db";
 import type { Storage } from "../../platform/storage";
 import { docTypesById, findDocType } from "../doc-types/doc-types.service";
 import type { JobQueue } from "../jobs/jobs.service";
-import { findPerson, personsById } from "../persons/persons.service";
+import { findPerson, listPersons, personsById } from "../persons/persons.service";
 import {
+  allDocumentRows,
   attachFile,
+  clearSearchIndex,
+  countDocuments,
+  countDocumentsBy,
+  countSearchEntries,
   type DocumentRow,
   deleteFileRow,
+  documentRowsOfPerson,
   type FileRow,
   filesOfDocuments,
+  fileTextsOfDocuments,
   findDocumentRow,
+  findDocumentRows,
   findFileRow,
   findUnattachedFiles,
   insertDocument,
   insertFile,
+  type LibraryFilter,
   linkTag,
-  listDocumentRows,
   listTagNames,
+  saveFileText,
   setPreviewState,
+  setTextStatus,
   tagsOfDocuments,
   unattachedFilesBefore,
   upsertTag,
+  writeSearchEntry,
 } from "./documents.repo";
 import { detectMediaType, isPreviewable, type PreviewableMediaType, SNIFF_BYTES } from "./media-types";
+import { matchExpression, normalizeText, searchTerms, snippetOf } from "./search-text";
 
 /**
  * Documents use cases. Adding a document takes two steps: each file is
  * uploaded on its own and kept unattached, then one call saves the document
  * with its details and claims the uploads in order. Uploads no document
- * claims are removed after a day. Previews are made in the background.
+ * claims are removed after a day. Previews are made and the text inside files
+ * is read in the background.
+ *
+ * Every document has an entry in the search index (ADR 11), rewritten whenever
+ * its details, its person's name or the text of its files change, so its
+ * details are found at once and its files' text once it has been read.
  */
 
 export interface DocumentsDeps {
@@ -135,6 +154,7 @@ export async function receiveUpload(deps: DocumentsDeps, upload: IncomingUpload)
       sha256: hasher.digest("hex"),
       previewStatus: "none",
       pageCount: 0,
+      textStatus: "none",
       uploadedBy: upload.memberId,
       createdAt: new Date(),
     });
@@ -147,8 +167,8 @@ export async function receiveUpload(deps: DocumentsDeps, upload: IncomingUpload)
 
 /**
  * Saves a document and claims its uploads, in order, all in one transaction.
- * Only the member who uploaded a file can claim it. Previewable files get a
- * preview job.
+ * Only the member who uploaded a file can claim it. PDFs and photos get a job
+ * that makes their previews and one that reads their text.
  */
 export function createDocument(deps: DocumentsDeps, memberId: string, input: NewDocument): Document {
   const id = Bun.randomUUIDv7();
@@ -162,7 +182,7 @@ export function createDocument(deps: DocumentsDeps, memberId: string, input: New
     if (uploads.size !== input.fileIds.length) throw new DocumentError("files-not-found");
 
     const now = new Date();
-    insertDocument(deps.db, {
+    const row: DocumentRow = {
       id,
       title: input.title,
       personId: input.personId,
@@ -171,13 +191,19 @@ export function createDocument(deps: DocumentsDeps, memberId: string, input: New
       addedBy: memberId,
       createdAt: now,
       updatedAt: now,
-    });
+    };
+    insertDocument(deps.db, row);
     for (const tag of input.tags) linkTag(deps.db, id, upsertTag(deps.db, tag, foldName(tag)));
     input.fileIds.forEach((fileId, position) => {
-      const previewable = isPreviewable(uploads.get(fileId)?.mediaType ?? "");
-      attachFile(deps.db, fileId, id, position, previewable ? "pending" : "none");
-      if (previewable) deps.jobs.enqueue("preview", fileId);
+      const processed = isPreviewable(uploads.get(fileId)?.mediaType ?? "");
+      const status = processed ? "pending" : "none";
+      attachFile(deps.db, fileId, { documentId: id, position, previewStatus: status, textStatus: status });
+      if (processed) {
+        deps.jobs.enqueue("preview", fileId);
+        deps.jobs.enqueue("text", fileId);
+      }
     });
+    indexDocument(deps, row);
   });
 
   const created = getDocument(deps, id);
@@ -194,20 +220,76 @@ export function getDocument(deps: DocumentsDeps, id: string): Document | undefin
   return { ...described.fields, files: described.files, addedBy: addedBy ?? null };
 }
 
-/** The library, newest added first, a page at a time. */
+export interface LibraryQuery extends DocumentFilter {
+  cursor?: string | undefined;
+  limit?: number | undefined;
+}
+
+/**
+ * The library, a page at a time: best match first when searching for words,
+ * newest added first otherwise. A document found by the text inside its files
+ * comes with a snippet of where.
+ */
 export function listDocuments(
   deps: DocumentsDeps,
-  page: { cursor?: string | undefined; limit?: number | undefined } = {},
+  query: LibraryQuery = {},
 ): { items: DocumentSummary[]; nextCursor: string | null } {
-  const limit = page.limit ?? DEFAULT_PAGE_SIZE;
+  const limit = query.limit ?? DEFAULT_PAGE_SIZE;
+  const { filter, terms } = libraryFilter(query);
+  const searching = terms.length > 0;
+  // Results by rank page by position. The newest-first list pages after the
+  // last id, which stays right while documents are being added.
+  const offset = searching ? Math.max(0, Number.parseInt(query.cursor ?? "0", 10) || 0) : 0;
+  const before = searching ? undefined : query.cursor;
   // One more than asked for tells whether another page follows.
-  const rows = listDocumentRows(deps.db, { before: page.cursor, limit: limit + 1 });
-  const items = describe(deps, rows.slice(0, limit)).flatMap(({ fields, files }) => {
+  const rows = findDocumentRows(deps.db, filter, { before, offset, limit: limit + 1 });
+  const page = rows.slice(0, limit);
+  const ids = page.map((row) => row.id);
+  const texts = searching ? documentTexts(deps.db, ids) : new Map<string, string>();
+
+  const items = describe(deps, page).flatMap(({ fields, files }) => {
     const [cover] = files;
-    return cover ? [{ ...fields, cover, fileCount: files.length }] : [];
+    if (!cover) return [];
+    const text = texts.get(fields.id);
+    return [
+      {
+        ...fields,
+        cover,
+        fileCount: files.length,
+        readingText: files.some((file) => file.text === "pending"),
+        snippet: text === undefined ? null : snippetOf(text, terms),
+      },
+    ];
   });
-  const last = items.at(-1);
-  return { items, nextCursor: rows.length > limit && last ? last.id : null };
+  const more = rows.length > limit;
+  const nextCursor = searching ? String(offset + limit) : (page.at(-1)?.id ?? null);
+  return { items, nextCursor: more ? nextCursor : null };
+}
+
+/**
+ * How many documents each person, type, tag and year would leave under the
+ * same search and filters, each counted as if its own filter were off.
+ */
+export function documentFacets(deps: DocumentsDeps, query: DocumentFilter = {}): DocumentFacets {
+  const counts = countDocumentsBy(deps.db, libraryFilter(query).filter);
+  const countOf = (rows: { key: string; count: number }[]) =>
+    new Map(rows.map((row) => [row.key, row.count]));
+  const mostUsedFirst = (a: { name: string; count: number }, b: { name: string; count: number }) =>
+    b.count - a.count || byName(a.name, b.name);
+
+  const personCounts = countOf(counts.persons);
+  const typeCounts = countOf(counts.types);
+  const types = docTypesById(deps, [...typeCounts.keys()]);
+  return {
+    persons: listPersons(deps).map((person) => ({ ...person, count: personCounts.get(person.id) ?? 0 })),
+    types: [...types.values()]
+      .map((type) => ({ ...type, count: typeCounts.get(type.id) ?? 0 }))
+      .sort(mostUsedFirst),
+    tags: counts.tags.map((row) => ({ name: row.key, count: row.count })).sort(mostUsedFirst),
+    years: counts.years
+      .map((row) => ({ year: Number(row.key), count: row.count }))
+      .sort((a, b) => b.year - a.year),
+  };
 }
 
 /** Every tag in use, by name, to suggest while typing. */
@@ -221,8 +303,11 @@ export function findSavedFile(deps: DocumentsDeps, id: string): FileRow | undefi
   return row?.documentId ? row : undefined;
 }
 
-/** What the preview job needs: a saved file in a format the vault previews, and where its bytes are. */
-export function findFileToPreview(
+/**
+ * What the preview and text jobs need: a saved file in a format the vault
+ * previews and reads, and where its bytes are.
+ */
+export function findFileToProcess(
   deps: DocumentsDeps,
   id: string,
 ): { id: string; mediaType: PreviewableMediaType; path: string } | undefined {
@@ -239,6 +324,44 @@ export function recordPreview(
   setPreviewState(deps.db, fileId, {
     previewStatus: result.status,
     pageCount: result.status === "ready" ? result.pages : 0,
+  });
+}
+
+/** Keeps the text read from a file, or that reading it failed, and puts it in the search index. */
+export function recordText(
+  deps: DocumentsDeps,
+  fileId: string,
+  result: { status: "ready"; text: string } | { status: "failed" },
+): void {
+  inTransaction(deps.db, () => {
+    const file = findFileRow(deps.db, fileId);
+    const document = file?.documentId ? findDocumentRow(deps.db, file.documentId) : undefined;
+    if (!document) return;
+    if (result.status === "ready") saveFileText(deps.db, fileId, result.text);
+    setTextStatus(deps.db, fileId, result.status);
+    indexDocument(deps, document);
+  });
+}
+
+/** Rewrites the search entries of a person's documents, as after they were renamed. */
+export function reindexDocumentsOf(deps: DocumentsDeps, personId: string): void {
+  inTransaction(deps.db, () => {
+    for (const row of documentRowsOfPerson(deps.db, personId)) indexDocument(deps, row);
+  });
+}
+
+/**
+ * Rebuilds the search index from the documents when the two have fallen out
+ * of step, as after the upgrade that brought search. Returns how many
+ * documents it indexed.
+ */
+export function rebuildSearchIndexIfStale(deps: DocumentsDeps): number {
+  if (countSearchEntries(deps.db) === countDocuments(deps.db)) return 0;
+  return inTransaction(deps.db, () => {
+    clearSearchIndex(deps.db);
+    const rows = allDocumentRows(deps.db);
+    for (const row of rows) indexDocument(deps, row);
+    return rows.length;
   });
 }
 
@@ -270,6 +393,46 @@ export function cleanFileName(raw: string): string {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this removes.
   const printable = lastPart.replace(/[\u0000-\u001f\u007f]/g, "").trim();
   return [...printable].slice(0, 255).join("");
+}
+
+/** The search for words and the filters, as the repo takes them, and the searched words. */
+function libraryFilter(query: DocumentFilter): { filter: LibraryFilter; terms: string[] } {
+  const terms = searchTerms(query.q ?? "");
+  return {
+    terms,
+    filter: {
+      match: terms.length > 0 ? matchExpression(terms) : undefined,
+      personId: query.personId,
+      typeId: query.typeId,
+      tagKey: query.tag === undefined ? undefined : foldName(query.tag),
+      year: query.year,
+    },
+  };
+}
+
+/**
+ * Writes the document's search entry: its title, tags, person, type and the
+ * text read from its files so far, each normalized. Runs inside the caller's
+ * transaction.
+ */
+function indexDocument(deps: DocumentsDeps, row: DocumentRow): void {
+  const person = personsById(deps, [row.personId]).get(row.personId);
+  const type = docTypesById(deps, [row.typeId]).get(row.typeId);
+  const tags = tagsOfDocuments(deps.db, [row.id]).map((tag) => tag.name);
+  writeSearchEntry(deps.db, {
+    documentId: row.id,
+    title: normalizeText(row.title),
+    tags: normalizeText(tags.join(" ")),
+    person: normalizeText(person?.name ?? ""),
+    type: normalizeText(type?.name ?? ""),
+    body: normalizeText(documentTexts(deps.db, [row.id]).get(row.id) ?? ""),
+  });
+}
+
+/** The text read from each document's files, joined in file order. */
+function documentTexts(db: Db, documentIds: readonly string[]): Map<string, string> {
+  const texts = groupBy(fileTextsOfDocuments(db, documentIds), (row) => row.documentId);
+  return new Map([...texts].map(([id, rows]) => [id, rows.map((row) => row.text).join("\n\n")]));
 }
 
 interface Described {
@@ -307,6 +470,7 @@ function toDocumentFile(row: FileRow): DocumentFile {
     mediaType: row.mediaType,
     preview: row.previewStatus,
     pages: row.pageCount,
+    text: row.textStatus,
   };
 }
 

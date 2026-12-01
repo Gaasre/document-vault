@@ -12,6 +12,7 @@ import { person } from "../persons/persons.tables";
 const time = (name: string) => integer(name, { mode: "timestamp_ms" });
 
 export const PREVIEW_STATUSES = ["pending", "ready", "failed", "none"] as const;
+export const TEXT_STATUSES = PREVIEW_STATUSES;
 
 export const document = sqliteTable(
   "document",
@@ -77,6 +78,8 @@ export const file = sqliteTable(
     sha256: text("sha256").notNull(),
     previewStatus: text("preview_status", { enum: PREVIEW_STATUSES }).notNull().default("none"),
     pageCount: integer("page_count").notNull().default(0),
+    /** Whether the text inside it has been read for search; the text itself is in file_text. */
+    textStatus: text("text_status", { enum: TEXT_STATUSES }).notNull().default("none"),
     /** The person who uploaded it, the only one who can put it in a document. */
     uploadedBy: text("uploaded_by").references(() => person.id, { onDelete: "set null" }),
     createdAt: time("created_at").notNull(),
@@ -86,3 +89,14 @@ export const file = sqliteTable(
     index("file_unattached_idx").on(table.createdAt).where(sql`document_id IS NULL`),
   ],
 );
+
+/**
+ * The text read from a file, kept apart from its row so listing files never
+ * loads it. Search indexes it, and snippets quote it as the file spells it.
+ */
+export const fileText = sqliteTable("file_text", {
+  fileId: text("file_id")
+    .primaryKey()
+    .references(() => file.id, { onDelete: "cascade" }),
+  text: text("text").notNull(),
+});

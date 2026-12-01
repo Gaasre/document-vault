@@ -22,6 +22,10 @@
     line-height: var(--leading-tight);
   }
 
+  .search {
+    max-width: 32rem;
+  }
+
   .muted {
     color: var(--color-text-muted);
     font-size: var(--text-sm);
@@ -107,6 +111,23 @@
     font-size: var(--text-sm);
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .snippet {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+
+    & mark {
+      border-radius: var(--radius-sm);
+      background: var(--color-highlight);
+      color: var(--color-on-highlight);
+    }
   }
 
   .more {

@@ -18,8 +18,8 @@ import {
  * times, each after a longer wait, then kept as failed (ADR 12).
  */
 
-/** Every kind of job the vault runs. Text extraction joins with search. */
-export type JobKind = "preview";
+/** Every kind of job the vault runs: making a file's previews, and reading its text. */
+export type JobKind = "preview" | "text";
 
 export interface JobHandler {
   /** Does the work for one subject, such as a file id. Throwing fails this attempt. */

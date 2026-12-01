@@ -45,6 +45,7 @@ COPY packages/contract/package.json packages/contract/
 COPY packages/contract/src packages/contract/src
 COPY apps/server/package.json apps/server/
 COPY apps/server/src apps/server/src
+COPY apps/server/migrations apps/server/migrations
 COPY --from=web-build /app/apps/web/dist apps/web/dist
 
 RUN mkdir -p /data && chown bun:bun /data

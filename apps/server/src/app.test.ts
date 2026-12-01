@@ -20,6 +20,34 @@ describe("system.info", () => {
   });
 });
 
+describe("the API", () => {
+  test("refuses calls without the header a cross-site form cannot send", async () => {
+    const { request } = createTestApp();
+    const response = await request("/rpc/setup/status", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(response.status).toBe(403);
+  });
+
+  test("answers only on PUBLIC_URL and LOCAL_URL once they are set", async () => {
+    const { request } = createTestApp({
+      allowedOrigins: ["https://vault.example.com", "http://nas.local:8080"],
+    });
+    const call = (origin: string) =>
+      request("/rpc/setup/status", { method: "POST", headers: { "x-csrf-token": "orpc" } }, { origin });
+
+    expect((await call("http://nas.local:8080")).status).toBe(200);
+    expect((await call("http://attacker.example:8080")).status).toBe(421);
+  });
+
+  test("still serves the health check on any address, for Docker", async () => {
+    const { request } = createTestApp({ allowedOrigins: ["https://vault.example.com"] });
+    expect((await request("/healthz", {}, { origin: "http://172.17.0.2:8080" })).status).toBe(200);
+  });
+});
+
 describe("security headers", () => {
   test("sets a strict content security policy on every response", async () => {
     const { app } = createTestApp();

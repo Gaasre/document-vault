@@ -8,6 +8,7 @@ import {
   type DocumentsDeps,
   documentFacets,
   getDocument,
+  getDocumentText,
   listDocuments,
   listTags,
   removeDocument,
@@ -64,6 +65,12 @@ export function createDocumentsRouter(deps: DocumentsDeps, guards: AuthGuards) {
         const document = getDocument(deps, input.id);
         if (!document) throw errors.NOT_FOUND();
         return document;
+      }),
+
+      text: signedIn.documents.text.handler(({ input, errors }) => {
+        const text = getDocumentText(deps, input.id);
+        if (text === undefined) throw errors.NOT_FOUND();
+        return text;
       }),
 
       create: signedIn.documents.create.handler(({ input, context, errors }) => {

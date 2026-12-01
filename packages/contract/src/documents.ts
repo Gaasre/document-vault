@@ -214,10 +214,9 @@ export const documents = {
     .output(DocumentPageSchema),
   /** Counts for the person, type, tag and year filters, under the same search and filters as `list`. */
   facets: signedIn.input(DocumentFilterSchema.optional()).output(DocumentFacetsSchema),
-  get: signedIn
-    .errors({ NOT_FOUND: { message: "This document is no longer in the vault." } })
-    .input(z.object({ id: z.string() }))
-    .output(DocumentSchema),
+  get: signedIn.errors({ NOT_FOUND: DOCUMENT_GONE }).input(DocumentIdSchema).output(DocumentSchema),
+  /** The text read from the document's files, in their order, to copy. Empty until it has been read. */
+  text: signedIn.errors({ NOT_FOUND: DOCUMENT_GONE }).input(DocumentIdSchema).output(z.string()),
   /** Saves a document from files uploaded earlier. Their previews are made afterwards. */
   create: signedIn
     .errors({ NOT_FOUND: { message: "Something this document needs is gone. Reload and try again." } })

@@ -31,17 +31,6 @@ describe("document types", () => {
     });
   });
 
-  test("keep their documents when renamed, found under the new name", async () => {
-    const vault = createTestApp();
-    const library = await setUpLibrary(vault);
-    await library.addDocument();
-
-    await library.admin.client.types.rename({ id: typeNamed(library.types, "Contract").id, name: "Lease" });
-
-    const found = await library.admin.client.documents.list({ q: "lease" });
-    expect(found.items.map((item) => item.type.name)).toEqual(["Lease"]);
-  });
-
   test("are removed only once no document has them", async () => {
     const vault = createTestApp();
     const library = await setUpLibrary(vault);

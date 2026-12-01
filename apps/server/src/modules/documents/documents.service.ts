@@ -317,6 +317,12 @@ export function getDocument(deps: DocumentsDeps, id: string): Document | undefin
   return { ...described.fields, files: described.files, addedBy: addedBy ?? null };
 }
 
+/** The text read from a document's files so far, in file order; undefined when the document is gone. */
+export function getDocumentText(deps: DocumentsDeps, id: string): string | undefined {
+  if (!findDocumentRow(deps.db, id)) return undefined;
+  return documentTexts(deps.db, [id]).get(id) ?? "";
+}
+
 export interface LibraryQuery extends DocumentFilter {
   cursor?: string | undefined;
   limit?: number | undefined;

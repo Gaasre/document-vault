@@ -2,24 +2,25 @@
 
 A small, self-hosted vault for a household's documents. Upload an ID scan, a payslip or a contract once, say who it belongs to, and find it again in seconds with one search box that also reads the text inside scans.
 
-> **Status: in development.** There is no release yet. This README describes what v1 will do.
+> **Status: first release, v0.1.0.** [docs/install.md](docs/install.md) walks through installing it on TrueNAS SCALE with Cloudflare Tunnel.
 
-## What v1 does
+## What it does
 
 - Keeps every household document in one place, each with a title, a date, a person (you, a child, the car, the flat), a type and free tags. No folders.
 - Holds several ordered files per document, like the front and back of an ID card.
 - Reads the text in PDFs and photos (PDF, JPG, PNG, HEIC) in English, French, German and Arabic.
 - Finds documents with one search box over titles, tags and that text, filtered by person, type, tag and year.
-- Previews PDFs and photos in the browser and downloads the originals unchanged.
+- Previews PDFs and photos in the browser and downloads the originals unchanged, one file at a time or all of a document's files as a ZIP.
 - Works in desktop and phone browsers. Everything is shared within the household; the admin decides who else can sign in.
 
 It deliberately leaves out AI, notifications, folders, share links and multi-household setups. [docs/product.md](docs/product.md) lists the full scope.
 
 ## Running it
 
-Document Vault ships as one Docker image with one data folder. With Docker Compose, or TrueNAS SCALE's "Install via YAML", use [compose.yaml](compose.yaml):
+Document Vault ships as one Docker image with one data folder. On TrueNAS SCALE, follow [docs/install.md](docs/install.md), which also sets up remote access through Cloudflare Tunnel. On any other Docker host, put [compose.yaml](compose.yaml) in a folder and run:
 
 ```sh
+mkdir data && sudo chown 1000:1000 data   # the vault runs as user 1000 and must own its data folder
 docker compose up -d
 ```
 

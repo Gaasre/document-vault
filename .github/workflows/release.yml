@@ -25,11 +25,11 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
+          # A release tag such as v0.1.0 also gets `latest`, added by the action itself.
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
-            type=raw,value=latest
       - uses: docker/build-push-action@v7
         with:
           context: .

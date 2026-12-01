@@ -172,7 +172,7 @@ Better Auth owns passwords and sessions; our code owns the household rules. Ever
 
 ## Deployment
 
-One image, one process, one volume. The multi-stage `Dockerfile` builds the web app, installs only the server's production dependencies, and runs on the official Bun image (Debian slim) with Tesseract, poppler and libheif added, as a non-root user, with a `HEALTHCHECK` on `/healthz`. A release tag builds it for amd64 and arm64 and pushes it to GitHub Container Registry. [compose.yaml](../compose.yaml) is what self-hosters paste into TrueNAS or run anywhere.
+One image, one process, one volume. The multi-stage `Dockerfile` builds the web app, installs only the server's production dependencies, and runs on the official Bun image (Debian slim) with Tesseract, poppler and libheif added, as a non-root user, with a `HEALTHCHECK` on `/healthz`. A release tag builds it for amd64 and arm64 and pushes it to GitHub Container Registry. Self-hosters run [compose.yaml](../compose.yaml) on any Docker host; [install.md](install.md) covers TrueNAS SCALE and Cloudflare Tunnel.
 
 Updates are a pull and a restart. On start the server copies the database, runs pending migrations in a transaction, and only then accepts requests.
 

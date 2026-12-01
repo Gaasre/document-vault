@@ -1,6 +1,13 @@
 import { os } from "../../orpc";
 import type { AuthGuards } from "../accounts/accounts.guards";
-import { createDocType, DocTypeError, type DocTypesDeps, listDocTypes } from "./doc-types.service";
+import {
+  createDocType,
+  DocTypeError,
+  type DocTypesDeps,
+  listDocTypes,
+  removeDocType,
+  renameDocType,
+} from "./doc-types.service";
 
 /** The types slice of the contract. */
 export function createDocTypesRouter(deps: DocTypesDeps, guards: AuthGuards) {
@@ -16,6 +23,24 @@ export function createDocTypesRouter(deps: DocTypesDeps, guards: AuthGuards) {
         } catch (error) {
           if (error instanceof DocTypeError) throw errors.CONFLICT();
           throw error;
+        }
+      }),
+
+      rename: signedIn.types.rename.handler(({ input, errors }) => {
+        try {
+          return renameDocType(deps, input.id, input.name);
+        } catch (error) {
+          if (!(error instanceof DocTypeError)) throw error;
+          throw error.reason === "not-found" ? errors.NOT_FOUND() : errors.CONFLICT();
+        }
+      }),
+
+      remove: signedIn.types.remove.handler(({ input, errors }) => {
+        try {
+          removeDocType(deps, input.id);
+        } catch (error) {
+          if (!(error instanceof DocTypeError)) throw error;
+          throw error.reason === "not-found" ? errors.NOT_FOUND() : errors.CONFLICT();
         }
       }),
     },

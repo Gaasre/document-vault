@@ -133,6 +133,16 @@ describe("searching the library", () => {
     ]);
   });
 
+  test("finds documents under their type's new name", async () => {
+    const vault = createTestApp();
+    const library = await setUpLibrary(vault);
+    await library.addDocument();
+
+    await library.admin.client.types.rename({ id: typeNamed(library.types, "Contract").id, name: "Lease" });
+
+    expect(titles(await library.admin.client.documents.list({ q: "lease" }))).toEqual(["Rental contract"]);
+  });
+
   test("indexes the documents saved before search existed when the vault starts", async () => {
     const vault = createTestApp();
     const library = await setUpLibrary(vault);
@@ -144,6 +154,16 @@ describe("searching the library", () => {
 
     expect(titles(await library.admin.client.documents.list({ q: "rental" }))).toEqual(["Rental contract"]);
   });
+});
+
+test("gives the text read from a document's files, in their order, to copy", async () => {
+  const vault = createTestApp();
+  const library = await setUpLibrary(vault);
+  const saved = await library.addDocument([...letter("Seite eins"), ...letter("Seite zwei")]);
+
+  await vault.runJobs();
+
+  expect(await library.admin.client.documents.text({ id: saved.id })).toBe("Seite eins\n\nSeite zwei");
 });
 
 describe("filtering the library", () => {

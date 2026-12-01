@@ -9,3 +9,19 @@ Element.prototype.getAnimations ??= () => [];
 document.head.append(
   Object.assign(document.createElement("style"), { textContent: "[popover] { display: block !important }" }),
 );
+
+// jsdom does not scroll, so there is nothing to bring into view.
+Element.prototype.scrollIntoView ??= () => {};
+
+// jsdom has no media queries: each answers no, as on a wide screen that allows motion.
+window.matchMedia ??= (query: string) =>
+  ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  }) as MediaQueryList;

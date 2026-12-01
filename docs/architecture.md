@@ -83,20 +83,21 @@ Modules talk to each other only through services. Wiring is plain function argum
 
 The API is written once, in `packages/contract`, as an oRPC contract with Zod schemas. The server implements it and the web app calls it through a typed client, so a renamed field breaks the build, not production. Errors are typed in the contract (`NOT_FOUND`, `CONFLICT`, `FORBIDDEN`, `PAYLOAD_TOO_LARGE`).
 
-Procedure groups: `system`, `setup`, `me`, `persons`, `people` (the admin's People list), `types`, `tags` and `documents`. Documents can be listed, searched and filtered (a page at a time by cursor), counted per filter value (`documents.facets`), read and created; editing and deleting arrive with their own feature. Every call carries oRPC's `x-csrf-token` header, which a cross-site form cannot send, and the server refuses calls without it.
+Procedure groups: `system`, `setup`, `me`, `persons`, `people` (the admin's People list), `types`, `tags` and `documents`. Documents can be listed, searched and filtered (a page at a time by cursor), counted per filter value (`documents.facets`), read, created, edited one detail at a time (`documents.update`), given more files, reordered and trimmed (`addFiles`, `reorderFiles`, `removeFile`) and deleted (`documents.remove`). Types can be renamed, and removed once no document has them. Every call carries oRPC's `x-csrf-token` header, which a cross-site form cannot send, and the server refuses calls without it.
 
 Bytes do not go through oRPC. Plain Hono routes handle them, because `<img>` tags, caching, range requests and upload progress need ordinary HTTP:
 
-| Route                          | Does                                                                     |
-| ------------------------------ | ------------------------------------------------------------------------ |
-| `PUT /api/uploads?name=`       | Streams one file to disk while hashing it; up to `MAX_UPLOAD_MB` (95 MB) |
-| `GET /api/files/:id/original`  | Streams the original unchanged, as a download, with range support        |
-| `GET /api/files/:id/pages/:n`  | One page preview as WebP, cached as immutable                            |
-| `GET /api/files/:id/thumb`     | The small thumbnail for the list                                         |
-| `POST /api/auth/sign-in/email` | Better Auth's sign-in; sets the session cookie                           |
-| `POST /api/auth/sign-out`      | Better Auth's sign-out; every other Better Auth route stays closed       |
-| `/rpc/*`                       | The oRPC handler                                                         |
-| `GET /healthz`                 | Health check for Docker                                                  |
+| Route                              | Does                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------ |
+| `PUT /api/uploads?name=`           | Streams one file to disk while hashing it; up to `MAX_UPLOAD_MB` (95 MB) |
+| `GET /api/files/:id/original`      | Streams the original unchanged, as a download, with range support        |
+| `GET /api/documents/:id/files.zip` | Every original of a document in one ZIP, streamed, stored uncompressed   |
+| `GET /api/files/:id/pages/:n`      | One page preview as WebP, cached as immutable                            |
+| `GET /api/files/:id/thumb`         | The small thumbnail for the list                                         |
+| `POST /api/auth/sign-in/email`     | Better Auth's sign-in; sets the session cookie                           |
+| `POST /api/auth/sign-out`          | Better Auth's sign-out; every other Better Auth route stays closed       |
+| `/rpc/*`                           | The oRPC handler                                                         |
+| `GET /healthz`                     | Health check for Docker                                                  |
 
 Adding a document takes two steps. Each file is uploaded on its own as soon as it is chosen, and the answer gives its id; then `documents.create` saves the details and claims the uploads, in order, in one transaction. Only the member who uploaded a file can claim it, and only files of a saved document are served.
 
@@ -146,7 +147,7 @@ All app data lives under one mounted folder:
 └─ staging/<id>          Uploads still arriving
 ```
 
-Files on disk are named by id only. The database plus `originals/` is everything that cannot be rebuilt. An upload is written to `staging/`, synced to disk and moved into `originals/` once complete, with a `file` row that belongs to no document yet. Saving a document only updates rows, so nothing moves on disk at that moment. Uploads no document claims within a day are removed, row and bytes, and so are pieces of uploads a restart cut off.
+Files on disk are named by id only. The database plus `originals/` is everything that cannot be rebuilt. An upload is written to `staging/`, synced to disk and moved into `originals/` once complete, with a `file` row that belongs to no document yet. Saving a document only updates rows, so nothing moves on disk at that moment. Uploads no document claims within a day are removed, row and bytes, and so are pieces of uploads a restart cut off. Deleting a document or one of its files removes the rows first, in one transaction, then the original and its previews: there is no bin.
 
 ## Processing and search
 
@@ -163,7 +164,7 @@ The documents module keeps the index, as it owns everything the index is made of
 Better Auth owns passwords and sessions; our code owns the household rules. Every procedure and file route requires a session, except `setup.status` and `setup.createAdmin` (and the public `system.info`).
 
 - **First run.** While no user exists, the web app shows `/setup`; `setup.createAdmin` checks again for zero users, and a partial unique index on `user.role` lets the database hold only one admin, so two racing setups cannot both win. The new admin is signed in straight away.
-- **People and accounts.** There is one list of people. A person is who documents belong to, and may also sign in: `person.user_id` links them to exactly one Better Auth user. The admin adds people, lets them sign in or stops it, sets new passwords and removes people, through Better Auth's admin plugin for the account side. Stopping sign-in deletes the user and keeps the person and their documents; a person who still has documents cannot be removed. Public sign-up is off, and no endpoint changes roles.
+- **People and accounts.** There is one list of people. A person is who documents belong to, and may also sign in: `person.user_id` links them to exactly one Better Auth user. The admin adds people, lets them sign in or stops it, sets new passwords for those who forgot theirs and removes people, through Better Auth's admin plugin for the account side. Everyone, the admin included, changes their own password with `me.changePassword`, which needs the current one and signs out their other devices. Stopping sign-in deletes the user and keeps the person and their documents; a person who still has documents cannot be removed. Public sign-up is off, and no endpoint changes roles.
 - **Sessions** are stored in the database and carried by an HttpOnly, SameSite=Lax cookie, marked `Secure` when the request came over HTTPS.
 - **Sign-ins** are rate limited per client IP: ten attempts a minute, after which the server answers 429 with the seconds to wait. Behind Cloudflare the client IP and HTTPS come from Cloudflare's headers, trusted only when `TRUST_PROXY=cloudflare`.
 - **Two addresses.** The vault answers on the public HTTPS address (`PUBLIC_URL`) and on a plain-HTTP local address at home (`LOCAL_URL`). Each keeps its own sign-in. Better Auth has no fixed base URL: each request is checked against the origin it was sent to. When either address is set, `/api` and `/rpc` refuse requests addressed to any other host (421) except `localhost`, which keeps DNS rebinding out.

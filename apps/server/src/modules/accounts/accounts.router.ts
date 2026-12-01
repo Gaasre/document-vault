@@ -8,6 +8,7 @@ import {
   type Actor,
   addPerson,
   allowSignIn,
+  changeOwnPassword,
   createAdmin,
   listPeople,
   needsSetup,
@@ -37,6 +38,15 @@ export function createAccountsRouter(deps: AccountsDeps, guards: AuthGuards) {
 
     me: {
       get: signedIn.me.get.handler(({ context }) => context.member),
+
+      changePassword: signedIn.me.changePassword.handler(async ({ input, context, errors }) => {
+        try {
+          await changeOwnPassword(deps, actor(context), input);
+        } catch (error) {
+          if (reasonOf(error) === "wrong-password") throw errors.WRONG_PASSWORD();
+          throw error;
+        }
+      }),
     },
 
     people: {
@@ -81,6 +91,8 @@ export function createAccountsRouter(deps: AccountsDeps, guards: AuthGuards) {
           if (reasonOf(error) === "not-found") throw errors.NOT_FOUND();
           if (reasonOf(error) === "no-sign-in")
             throw errors.NOT_FOUND({ message: "This person cannot sign in." });
+          if (reasonOf(error) === "is-self")
+            throw errors.FORBIDDEN({ message: "Change your own password with your current one." });
           throw error;
         }
       }),
@@ -111,7 +123,7 @@ export function createAccountsRouter(deps: AccountsDeps, guards: AuthGuards) {
   };
 }
 
-/** The admin behind a request, as the service needs them for Better Auth's admin calls. */
+/** The member behind a request, with the headers Better Auth reads their session from. */
 function actor(context: { member: Member; reqHeaders?: Headers | undefined }): Actor {
   return { member: context.member, headers: context.reqHeaders ?? new Headers() };
 }

@@ -22,6 +22,43 @@ describe("the signed-in member", () => {
   });
 });
 
+describe("changing your own password", () => {
+  test("works with the current one, and signs out only the other devices", async () => {
+    const vault = createTestApp();
+    const { memberSession } = await vault.setUpHousehold();
+    const otherDevice = await vault.signIn(testMember.email, testMember.password);
+
+    await memberSession.client.me.changePassword({ currentPassword: testMember.password, newPassword });
+
+    expect(await memberSession.client.me.get()).toMatchObject({ email: testMember.email });
+    await expect(otherDevice.client.me.get()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    expect((await vault.signInRequest(testMember.email, testMember.password)).status).toBe(401);
+    expect((await vault.signInRequest(testMember.email, newPassword)).status).toBe(200);
+  });
+
+  test("is refused with a wrong current password", async () => {
+    const vault = createTestApp();
+    const { memberSession } = await vault.setUpHousehold();
+
+    await expect(
+      memberSession.client.me.changePassword({ currentPassword: "not my password", newPassword }),
+    ).rejects.toMatchObject({ code: "WRONG_PASSWORD", defined: true });
+    expect((await vault.signInRequest(testMember.email, testMember.password)).status).toBe(200);
+  });
+
+  test("needs the current one from the admin too", async () => {
+    const vault = createTestApp();
+    const admin = await vault.setUpAdmin();
+    const { id } = await admin.client.me.get();
+
+    await expect(admin.client.people.setPassword({ id, password: newPassword })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      defined: true,
+    });
+    expect((await vault.signInRequest(testAdmin.email, testAdmin.password)).status).toBe(200);
+  });
+});
+
 describe("the admin's People list", () => {
   test("adds a person who can sign in as themselves", async () => {
     const vault = createTestApp();
@@ -96,18 +133,6 @@ describe("the admin's People list", () => {
     await expect(memberSession.client.me.get()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     expect((await vault.signInRequest(testMember.email, testMember.password)).status).toBe(401);
     expect((await vault.signInRequest(testMember.email, newPassword)).status).toBe(200);
-  });
-
-  test("keeps the admin signed in when they set their own password", async () => {
-    const vault = createTestApp();
-    const admin = await vault.setUpAdmin();
-    const otherBrowser = await vault.signIn(testAdmin.email, testAdmin.password);
-    const { id } = await admin.client.me.get();
-
-    await admin.client.people.setPassword({ id, password: newPassword });
-
-    expect(await admin.client.me.get()).toMatchObject({ id });
-    await expect(otherBrowser.client.me.get()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   });
 
   test("stops someone signing in at once, and keeps them as a person", async () => {

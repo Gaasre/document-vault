@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createTestApp } from "../../test/harness";
+import { setUpLibrary, typeNamed } from "../../test/library";
 
 describe("document types", () => {
   test("start with the defaults, by name", async () => {
@@ -28,5 +29,19 @@ describe("document types", () => {
       defined: true,
       message: "This type already exists.",
     });
+  });
+
+  test("are removed only once no document has them", async () => {
+    const vault = createTestApp();
+    const library = await setUpLibrary(vault);
+    const { client } = library.admin;
+    const contract = typeNamed(library.types, "Contract");
+    const saved = await library.addDocument();
+
+    await expect(client.types.remove({ id: contract.id })).rejects.toMatchObject({ code: "CONFLICT" });
+    await client.documents.update({ id: saved.id, typeId: typeNamed(library.types, "Other").id });
+    await client.types.remove({ id: contract.id });
+
+    expect(await client.types.list()).not.toContainEqual(contract);
   });
 });

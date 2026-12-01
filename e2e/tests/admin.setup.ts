@@ -11,13 +11,12 @@ setup("the admin is signed in", async ({ page }) => {
     // A fresh vault: the first account becomes the admin, who is signed in straight away.
     await page.getByLabel("Your name").fill(admin.name);
     await page.getByLabel("Email").fill(admin.email);
-    await page.getByLabel("Password", { exact: true }).fill(admin.password);
-    await page.getByRole("button", { name: "Create admin account" }).click();
+    await page.getByLabel(/^Password/).fill(admin.password);
+    await page.getByRole("button", { name: "Create vault" }).click();
   } else {
     await signIn(page, admin.email, admin.password);
   }
 
-  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Main" })).toContainText(admin.name);
+  await expect(page.getByRole("button", { name: `Account of ${admin.name}` })).toBeVisible();
   await page.context().storageState({ path: ADMIN_STATE });
 });

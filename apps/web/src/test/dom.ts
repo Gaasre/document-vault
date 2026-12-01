@@ -21,9 +21,9 @@ export async function pick(label: string, text: string, option: string | RegExp)
   (await screen.findByRole("option", { name: option })).click();
 }
 
-/** Chooses files in the system's file picker, as the page's file input reports them. */
-export function chooseFiles(files: File[]): void {
-  const input = document.querySelector<HTMLInputElement>("input[type=file]");
+/** Chooses files in the system's file picker, as the file input in `place` reports them. */
+export function chooseFiles(files: File[], place: ParentNode = document): void {
+  const input = place.querySelector<HTMLInputElement>("input[type=file]");
   if (!input) throw new Error("The page has no file input.");
   Object.defineProperty(input, "files", { configurable: true, value: files });
   input.dispatchEvent(new Event("change", { bubbles: true }));

@@ -1,131 +1,383 @@
 import { type Document, type DocumentFile, fileUrls } from "@document-vault/contract";
-import { Button, ButtonLink } from "@document-vault/ui";
+import {
+  ActionCapsule,
+  Alert,
+  Button,
+  ButtonLink,
+  ConfirmDialog,
+  DateValue,
+  DetailList,
+  DetailRow,
+  DownloadIcon,
+  Hero,
+  Menu,
+  MenuChoices,
+  MenuItem,
+  MenuNote,
+  MenuSeparator,
+  MoreIcon,
+  NameDialog,
+  PageStage,
+  Screen,
+  type StagePage,
+  showToast,
+  TagsInput,
+  TitleField,
+} from "@document-vault/ui";
 import { useParams } from "@solidjs/router";
-import { createMemo, Errored, For, Loading, Match, Show, Switch } from "solid-js";
-import { api } from "../../lib/api";
+import { createMemo, createSignal, Errored, For, Show } from "solid-js";
+import { type Choices, createChoices } from "../../lib/choices";
 import { errorMessage } from "../../lib/errors";
 import { fileExtension, formatCalendarDay, formatDay, formatFileSize } from "../../lib/format";
+import { useLibrarySearch } from "../../lib/library-search";
 import { refreshWhile } from "../../lib/poll";
+import { useGo } from "../../lib/view-transition";
+import { createSavedDocument, type SavedDocument } from "./document.data";
+import { DocumentFiles } from "./document-files";
 import styles from "./document-page.module.css";
 
-/** One document: its details, and every page of every file, with the originals to download. */
+/**
+ * One document, over the library: its pages on the left and its details on
+ * the right, with the originals to download. The first page is the picture
+ * its library card grows into. Every detail is changed where it stands and
+ * saved at once.
+ */
 export function DocumentPage() {
   const params = useParams<{ id: string }>();
+  const library = useLibrarySearch();
 
   return (
-    <main class={styles.page}>
-      <a class={styles.back} href="/">
-        ← Library
-      </a>
-      <Errored
-        fallback={(error, retry) => (
-          <div class={styles.missing}>
-            <h1 class={styles.title}>Document not available</h1>
-            <p>{errorMessage(error())}</p>
-            <div>
-              <Button onClick={() => retry()}>Try again</Button>
-            </div>
-          </div>
-        )}
-      >
-        <Loading fallback={<p class={styles.muted}>Loading the document…</p>}>
-          <DocumentView id={params.id ?? ""} />
-        </Loading>
-      </Errored>
-    </main>
+    <Errored
+      fallback={(error, retry) => (
+        <Screen backHref={library.href()} label="Document not available" width="narrow">
+          <Hero title="Document not available" line={errorMessage(error())}>
+            <Button onClick={() => retry()}>Try again</Button>
+          </Hero>
+        </Screen>
+      )}
+    >
+      <DocumentView id={params.id ?? ""} />
+    </Errored>
   );
 }
 
 function DocumentView(props: { id: string }) {
-  const document = createMemo(() => api.documents.get({ id: props.id }));
-  refreshWhile(() => document().files.some((file) => file.preview === "pending"), document);
+  const library = useLibrarySearch();
+  // Read outside any Loading of its own, so opening a document waits on the
+  // library until it is here, and the card can grow straight into its first page.
+  const data = createSavedDocument(() => props.id);
+  const choices = createChoices();
+  const document = data.document;
+  refreshWhile(() => document().files.some((file) => file.preview === "pending"), data.saved);
+
+  const [problem, setProblem] = createSignal<string>();
+  /** Runs a change, and says why when the vault refuses it. */
+  const run = (change: Promise<unknown>) => {
+    setProblem(undefined);
+    change.catch((error: unknown) => setProblem(errorMessage(error)));
+  };
 
   return (
-    <article class={styles.document}>
-      <Details document={document()} />
-      <For each={document().files} keyed={(file) => file.id}>
-        {(file, index) => <FileView file={file()} position={index() + 1} count={document().files.length} />}
-      </For>
-    </article>
-  );
-}
-
-function Details(props: { document: Document }) {
-  return (
-    <header class={styles.header}>
-      <h1 class={styles.title}>{props.document.title}</h1>
-      <p class={styles.meta}>
-        <span>{props.document.person.name}</span>
-        <span>{props.document.type.name}</span>
-        <Show when={props.document.date}>
-          {(day) => <time datetime={day()}>{formatCalendarDay(day())}</time>}
-        </Show>
-      </p>
-      <Show when={props.document.tags.length > 0}>
-        <ul class={styles.tags} aria-label="Tags">
-          <For each={props.document.tags}>{(tag) => <li class={styles.tag}>{tag}</li>}</For>
-        </ul>
-      </Show>
-      <p class={styles.muted}>
-        Added {formatDay(props.document.createdAt)}
-        {props.document.addedBy ? ` by ${props.document.addedBy}` : ""}
-      </p>
-    </header>
-  );
-}
-
-function FileView(props: { file: DocumentFile; position: number; count: number }) {
-  const pages = createMemo(() => Array.from({ length: props.file.pages }, (_, index) => index + 1));
-
-  return (
-    <section class={styles.file} aria-label={props.file.name}>
-      <div class={styles.fileHeader}>
-        <div class={styles.fileName}>
-          <h2 class={styles.name}>{props.file.name}</h2>
-          <p class={styles.muted}>
-            {props.count > 1 ? `File ${props.position} of ${props.count} · ` : ""}
-            {formatFileSize(props.file.size)}
-          </p>
+    <Screen
+      backHref={library.href()}
+      label={document().title}
+      actions={
+        <ActionCapsule>
+          <MoreMenu data={data} />
+          <DownloadButton document={document()} />
+        </ActionCapsule>
+      }
+    >
+      <div class={styles.layout}>
+        <PageStage pages={stagePages(document())} morph />
+        <div class={styles.panel}>
+          <h1 class="visually-hidden">{document().title}</h1>
+          <Details data={data} choices={choices} run={run} />
+          <DocumentFiles data={data} maxUploadBytes={choices.maxUploadBytes()} run={run} />
+          <Show when={problem()}>{(message) => <Alert>{message()}</Alert>}</Show>
         </div>
-        <ButtonLink
-          href={fileUrls.original(props.file.id)}
-          download={props.file.name}
-          aria-label={`Download ${props.file.name}`}
-        >
-          Download
-        </ButtonLink>
       </div>
-      <Switch>
-        <Match when={props.file.preview === "ready"}>
-          <div class={styles.pages}>
-            <For each={pages()}>
-              {(page) => (
-                <img
-                  class={styles.pageImage}
-                  src={fileUrls.page(props.file.id, page)}
-                  alt={`${props.file.name}, page ${page} of ${props.file.pages}`}
-                  loading="lazy"
-                />
-              )}
-            </For>
-          </div>
-        </Match>
-        <Match when={props.file.preview === "pending"}>
-          <p class={styles.notice}>
-            The vault is making the preview. The original can be downloaded already.
-          </p>
-        </Match>
-        <Match when={props.file.preview === "failed"}>
-          <p class={styles.notice}>
-            The vault could not make a preview of this file. Download it to open it.
-          </p>
-        </Match>
-        <Match when={props.file.preview === "none"}>
-          <p class={styles.notice}>
-            {fileExtension(props.file.name) || "This"} files have no preview. Download it to open it.
-          </p>
-        </Match>
-      </Switch>
-    </section>
+    </Screen>
   );
+}
+
+/** The title, person, type, date and tags, each saved as soon as it changes. */
+function Details(props: { data: SavedDocument; choices: Choices; run: (change: Promise<unknown>) => void }) {
+  const document = () => props.data.document();
+  const [title, setTitle] = createSignal(() => document().title);
+  const [adding, setAdding] = createSignal<"person" | "type">();
+  const personOptions = createMemo(() =>
+    props.choices.persons().map((person) => ({ value: person.id, label: person.name })),
+  );
+  const typeOptions = createMemo(() =>
+    props.choices.types().map((type) => ({ value: type.id, label: type.name })),
+  );
+
+  function commitTitle(value: string) {
+    const next = value.replace(/\s+/g, " ").trim();
+    // A title is required: emptied, it goes back to the saved one.
+    if (!next) return setTitle(document().title);
+    if (next !== document().title) props.run(props.data.update({ title: next }, { title: next }));
+  }
+
+  const choosePerson = (id: string, name: string) =>
+    props.data.update({ personId: id }, { person: { id, name } });
+  const chooseType = (id: string, name: string) => props.data.update({ typeId: id }, { type: { id, name } });
+  const nameOf = (options: readonly { value: string; label: string }[], id: string) =>
+    options.find((option) => option.value === id)?.label ?? "";
+
+  return (
+    <>
+      <TitleField
+        label="Title"
+        placeholder="Name this document"
+        value={title()}
+        onInput={setTitle}
+        onCommit={commitTitle}
+      />
+      <DetailList>
+        <DetailRow label="Person">
+          <Menu
+            look="value"
+            align="start"
+            label={`Person: ${document().person.name}`}
+            trigger={<span dir="auto">{document().person.name}</span>}
+          >
+            <MenuChoices
+              options={personOptions()}
+              value={document().person.id}
+              onChange={(id) => props.run(choosePerson(id, nameOf(personOptions(), id)))}
+            />
+            <MenuSeparator />
+            <MenuItem onSelect={() => setAdding("person")}>New person…</MenuItem>
+          </Menu>
+        </DetailRow>
+        <DetailRow label="Type">
+          <Menu
+            look="value"
+            align="start"
+            label={`Type: ${document().type.name}`}
+            trigger={<span dir="auto">{document().type.name}</span>}
+          >
+            <MenuChoices
+              options={typeOptions()}
+              value={document().type.id}
+              onChange={(id) => props.run(chooseType(id, nameOf(typeOptions(), id)))}
+            />
+            <MenuSeparator />
+            <MenuItem onSelect={() => setAdding("type")}>New type…</MenuItem>
+          </Menu>
+        </DetailRow>
+        <DetailRow label="Date">
+          <DateValue
+            label="Date on the document"
+            value={document().date}
+            onChange={(date) => {
+              if (date !== document().date) props.run(props.data.update({ date }, { date }));
+            }}
+            format={formatCalendarDay}
+          />
+        </DetailRow>
+        <DetailRow label="Tags" wrap>
+          <TagsInput
+            label="Add a tag"
+            value={document().tags}
+            onChange={(tags) => props.run(props.data.update({ tags }, { tags: [...tags].sort(byName) }))}
+          />
+        </DetailRow>
+      </DetailList>
+      <NameDialog
+        open={adding() === "person"}
+        onOpenChange={(open) => !open && setAdding(undefined)}
+        title="New person"
+        label="Name"
+        submitLabel="Add person"
+        maxLength={60}
+        onSubmit={async (name) => {
+          const id = await props.choices.addPerson(name);
+          await refused(choosePerson(id, name));
+        }}
+      />
+      <NameDialog
+        open={adding() === "type"}
+        onOpenChange={(open) => !open && setAdding(undefined)}
+        title="New type"
+        label="Type"
+        submitLabel="Add type"
+        onSubmit={async (name) => {
+          const id = await props.choices.addType(name);
+          await refused(chooseType(id, name));
+        }}
+      />
+    </>
+  );
+}
+
+/** Every page of every file, in order, and a tile for each file without pictures. */
+function stagePages(document: Document): StagePage[] {
+  const cover = document.files[0];
+  let number = 0;
+  return document.files.flatMap((file): StagePage[] => {
+    if (file.preview !== "ready" || file.pages === 0) {
+      number += 1;
+      return [{ key: file.id, alt: file.name, fileName: file.name, note: tileNote(file) }];
+    }
+    return Array.from({ length: file.pages }, (_, index) => {
+      number += 1;
+      return {
+        key: `${file.id}-${index + 1}`,
+        src: fileUrls.page(file.id, index + 1),
+        // The library already holds the first page small; it stands in while the full one loads.
+        placeholder: file === cover && index === 0 ? fileUrls.thumb(file.id) : undefined,
+        alt: `${document.title}, page ${number}`,
+        fileName: file.name,
+      };
+    });
+  });
+}
+
+function tileNote(file: DocumentFile): string {
+  if (file.preview === "pending") return "Preview coming";
+  if (file.preview === "failed") return "No preview could be made";
+  return `${fileExtension(file.name) || "This"} file, no preview`;
+}
+
+/** Download: the original at once, or a choice of files, or all of them, when there are several. */
+function DownloadButton(props: { document: Document }) {
+  return (
+    <Show
+      when={props.document.files.length > 1}
+      fallback={
+        <For each={props.document.files.slice(0, 1)}>
+          {(file) => (
+            <ButtonLink
+              variant="primary"
+              icon={<DownloadIcon />}
+              compact
+              href={fileUrls.original(file.id)}
+              download={file.name}
+            >
+              Download
+            </ButtonLink>
+          )}
+        </For>
+      }
+    >
+      <Menu look="primary" label="Download" trigger={<DownloadIcon />}>
+        <For each={props.document.files}>
+          {(file) => (
+            <MenuItem
+              note={formatFileSize(file.size)}
+              onSelect={() => download(fileUrls.original(file.id), file.name)}
+            >
+              {file.name}
+            </MenuItem>
+          )}
+        </For>
+        <MenuSeparator />
+        {/* The vault names the ZIP after the document. */}
+        <MenuItem onSelect={() => download(fileUrls.allFiles(props.document.id), "")}>
+          All {props.document.files.length} files
+        </MenuItem>
+      </Menu>
+    </Show>
+  );
+}
+
+function download(href: string, name: string) {
+  const link = Object.assign(document.createElement("a"), { href, download: name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
+function MoreMenu(props: { data: SavedDocument }) {
+  const go = useGo();
+  const library = useLibrarySearch();
+  const [deleting, setDeleting] = createSignal(false);
+  const document = () => props.data.document();
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      showToast("Link copied");
+    } catch {
+      showToast("Could not copy the link");
+    }
+  }
+
+  async function copyText() {
+    try {
+      await copy(props.data.text());
+      showToast("Text copied");
+    } catch (error) {
+      showToast(error instanceof NoText ? "No text was found in its files" : "Could not copy the text");
+    }
+  }
+
+  return (
+    <>
+      <Menu look="icon" label="More" trigger={<MoreIcon />}>
+        <MenuNote>
+          Added {formatDay(document().createdAt)}
+          {document().addedBy ? ` by ${document().addedBy}` : ""}
+        </MenuNote>
+        <MenuItem onSelect={copyLink}>Copy link</MenuItem>
+        <Show when={document().files.some((file) => file.text === "ready")}>
+          <MenuItem onSelect={copyText}>Copy the text inside</MenuItem>
+        </Show>
+        <MenuSeparator />
+        <MenuItem destructive onSelect={() => setDeleting(true)}>
+          Delete document…
+        </MenuItem>
+      </Menu>
+      <ConfirmDialog
+        open={deleting()}
+        onOpenChange={setDeleting}
+        title={`Delete “${document().title}”?`}
+        description="It is removed for everyone, and there is no bin to bring it back from."
+        cancelLabel="Keep it"
+        confirmLabel="Delete"
+        pendingLabel="Deleting"
+        onConfirm={async () => {
+          await refused(props.data.remove());
+          await go(library.href(), { plain: true });
+          showToast("Document deleted");
+        }}
+      />
+    </>
+  );
+}
+
+class NoText extends Error {}
+
+/**
+ * Puts text that is still being fetched on the clipboard. Safari only allows
+ * it during the press itself, so the text goes in as a promise where browsers
+ * take one.
+ */
+async function copy(text: Promise<string>): Promise<void> {
+  const blob = text.then((value) => {
+    if (!value.trim()) throw new NoText();
+    return new Blob([value], { type: "text/plain" });
+  });
+  if (typeof ClipboardItem === "undefined") {
+    await navigator.clipboard.writeText(await (await blob).text());
+    return;
+  }
+  // The write fails on its own when the text does; this keeps that reason.
+  await Promise.all([navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]), blob]);
+}
+
+/** Lets a change's refusal show in a dialog, in the words people read elsewhere. */
+async function refused(change: Promise<unknown>): Promise<void> {
+  try {
+    await change;
+  } catch (error) {
+    throw new Error(errorMessage(error));
+  }
+}
+
+function byName(a: string, b: string): number {
+  return a.localeCompare(b, undefined, { sensitivity: "base" });
 }

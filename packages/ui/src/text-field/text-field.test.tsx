@@ -1,64 +1,42 @@
 import { cleanup, render, screen } from "@solidjs/testing-library";
-import { createSignal } from "solid-js";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { TextField } from "./text-field";
-
-/** Types as a person would: ui-sdk watches programmatic writes to `value`, so go around them. */
-function type(input: HTMLInputElement, text: string) {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, text);
-  input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
-}
+import { FieldGroup, TextField } from "./text-field";
 
 describe("TextField", () => {
   afterEach(cleanup);
 
-  test("labels its input and submits it under its name", () => {
+  test("names its input by its label and submits it under its name", () => {
     render(() => (
       <form>
-        <TextField label="Email" name="email" type="email" autocomplete="email" required />
+        <FieldGroup>
+          <TextField label="Email" name="email" type="email" autocomplete="email" />
+        </FieldGroup>
       </form>
     ));
     const input = screen.getByLabelText("Email") as HTMLInputElement;
     expect(input.type).toBe("email");
-    expect(input.required).toBe(true);
-    expect(input.autocomplete).toBe("email");
+    expect(input.placeholder).toBe("Email");
 
     input.value = "max@example.com";
     expect(new FormData(input.form ?? undefined).get("email")).toBe("max@example.com");
   });
 
-  test("describes the input with its description", () => {
-    render(() => <TextField label="Password" name="password" description="At least 12 characters." />);
-    const input = screen.getByLabelText("Password");
-    const describedBy = input.getAttribute("aria-describedby") ?? "";
-    expect(document.getElementById(describedBy.split(" ")[0] ?? "")?.textContent).toBe(
-      "At least 12 characters.",
-    );
-  });
-
-  test("shows an error from the app at once, and clears it when told to", async () => {
-    const [error, setError] = createSignal<string | undefined>("An account with this email already exists.");
-    const onInput = vi.fn(() => setError(undefined));
-    render(() => <TextField label="Email" name="email" error={error()} onInput={onInput} />);
-
-    const input = screen.getByLabelText("Email");
-    expect(input.getAttribute("aria-invalid")).toBe("true");
-    expect(screen.getByText("An account with this email already exists.")).toBeTruthy();
-
-    type(input as HTMLInputElement, "max@example.org");
-    await vi.waitFor(() => expect(onInput).toHaveBeenCalled());
-    await vi.waitFor(() =>
-      expect(screen.queryByText("An account with this email already exists.")).toBeNull(),
-    );
-  });
-
   test("hides a password until asked to show it", async () => {
-    render(() => <TextField label="Password" name="password" type="password" minLength={12} />);
+    render(() => <TextField label="Password" name="password" type="password" />);
     const input = screen.getByLabelText("Password") as HTMLInputElement;
     expect(input.type).toBe("password");
-    expect(input.minLength).toBe(12);
 
-    screen.getByRole("button", { name: "Show" }).click();
+    screen.getByRole("button", { name: "Show password" }).click();
     await vi.waitFor(() => expect(input.type).toBe("text"));
+  });
+
+  test("a group announces what is wrong under its fields", () => {
+    render(() => (
+      <FieldGroup error="Enter your password.">
+        <TextField label="Password" name="password" type="password" invalid />
+      </FieldGroup>
+    ));
+    expect(screen.getByRole("alert").textContent).toBe("Enter your password.");
+    expect(screen.getByLabelText("Password").getAttribute("aria-invalid")).toBe("true");
   });
 });

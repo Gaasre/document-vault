@@ -22,5 +22,6 @@ Each file records one architectural decision: the context, what was decided, and
 | [0016](0016-test-seams.md)                      | Tests: bun test and Vitest behind two seams, Playwright on the image                 | Accepted |
 | [0017](0017-local-address-beside-public.md)     | A plain-HTTP local address beside the public HTTPS one; Secure cookies only on HTTPS | Accepted |
 | [0018](0018-sharp-for-preview-images.md)        | sharp for preview images; poppler and libheif as child processes                     | Proposed |
+| [0019](0019-client-zip-for-downloads.md)        | client-zip to stream a document's files as one ZIP                                   | Proposed |
 
 To propose a new decision, copy [template.md](template.md) to the next number and open a pull request. A record is never edited after it is accepted; a later record supersedes it instead.

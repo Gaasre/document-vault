@@ -2,11 +2,13 @@ import {
   type ApiClient,
   type DocType,
   type Document,
+  type DocumentChanges,
   type DocumentFacets,
   type DocumentFile,
   type DocumentFilter,
   type DocumentSummary,
   foldName,
+  MAX_FILES_PER_DOCUMENT,
   type Member,
   type NewAccount,
   type NewDocument,
@@ -216,6 +218,12 @@ function saveDocument(memberId: string, input: NewDocument): Document {
   return documentById(id);
 }
 
+function storedDocument(id: string): StoredDocument {
+  const document = vault.documents.find((candidate) => candidate.id === id);
+  if (!document) throw defined("NOT_FOUND", "This document is no longer in the vault.");
+  return document;
+}
+
 function filesOf(document: StoredDocument): DocumentFile[] {
   return document.fileIds.flatMap((id) => {
     const file = vault.files.get(id);
@@ -226,8 +234,7 @@ function filesOf(document: StoredDocument): DocumentFile[] {
 }
 
 function documentById(id: string): Document {
-  const document = vault.documents.find((candidate) => candidate.id === id);
-  if (!document) throw defined("NOT_FOUND", "This document is no longer in the vault.");
+  const document = storedDocument(id);
   const { fileIds: _fileIds, text: _text, ...fields } = document;
   return { ...fields, files: filesOf(document) };
 }
@@ -364,6 +371,14 @@ const fakeApi = {
       await reachable();
       return toMember(signedIn());
     },
+    changePassword: async (input: { currentPassword: string; newPassword: string }) => {
+      await reachable();
+      const { signIn } = signedIn();
+      if (signIn?.password !== input.currentPassword) {
+        throw defined("WRONG_PASSWORD", "That is not your current password.");
+      }
+      signIn.password = input.newPassword;
+    },
   },
   persons: {
     list: async () => {
@@ -411,7 +426,8 @@ const fakeApi = {
     },
     setPassword: async ({ id, password }: { id: string; password: string }) => {
       await reachable();
-      adminOnly();
+      if (adminOnly().id === id)
+        throw defined("FORBIDDEN", "Change your own password with your current one.");
       const { signIn } = existing(id);
       if (!signIn) throw defined("NOT_FOUND", "This person cannot sign in.");
       signIn.password = password;
@@ -435,7 +451,7 @@ const fakeApi = {
     list: async () => {
       await reachable();
       signedIn();
-      return [...vault.types].sort(byName);
+      return vault.types.map((type) => ({ ...type })).sort(byName);
     },
     create: async ({ name }: { name: string }) => {
       await reachable();
@@ -447,6 +463,29 @@ const fakeApi = {
       const type = { id: `type-${nextId++}`, name: trimmed };
       vault.types.push(type);
       return type;
+    },
+    rename: async ({ id, name }: { id: string; name: string }) => {
+      await reachable();
+      signedIn();
+      const type = vault.types.find((candidate) => candidate.id === id);
+      if (!type) throw defined("NOT_FOUND", "This type no longer exists.");
+      const trimmed = name.trim();
+      if (vault.types.some((other) => other !== type && foldName(other.name) === foldName(trimmed))) {
+        throw defined("CONFLICT", "This type already exists.");
+      }
+      type.name = trimmed;
+      for (const document of vault.documents) if (document.type.id === id) document.type = { ...type };
+      return { ...type };
+    },
+    remove: async ({ id }: { id: string }) => {
+      await reachable();
+      signedIn();
+      if (!vault.types.some((type) => type.id === id))
+        throw defined("NOT_FOUND", "This type no longer exists.");
+      if (vault.documents.some((document) => document.type.id === id)) {
+        throw defined("CONFLICT", "Documents still have this type. Give them another type first.");
+      }
+      vault.types = vault.types.filter((type) => type.id !== id);
     },
   },
   tags: {
@@ -506,6 +545,78 @@ const fakeApi = {
     create: async (input: NewDocument) => {
       await reachable();
       return saveDocument(signedIn().id, input);
+    },
+    text: async ({ id }: { id: string }) => {
+      await reachable();
+      signedIn();
+      return storedDocument(id).text;
+    },
+    update: async ({ id, ...changes }: { id: string } & DocumentChanges) => {
+      await reachable();
+      signedIn();
+      const document = storedDocument(id);
+      const person =
+        changes.personId === undefined
+          ? null
+          : vault.persons.find((candidate) => candidate.id === changes.personId);
+      if (person === undefined) throw defined("NOT_FOUND", "This person is no longer in the vault.");
+      const type =
+        changes.typeId === undefined
+          ? null
+          : vault.types.find((candidate) => candidate.id === changes.typeId);
+      if (type === undefined) throw defined("NOT_FOUND", "This type no longer exists.");
+      if (changes.title !== undefined) document.title = changes.title.trim();
+      if (person) document.person = { id: person.id, name: person.name };
+      if (type) document.type = { ...type };
+      if (changes.date !== undefined) document.date = changes.date;
+      if (changes.tags) document.tags = [...changes.tags].sort((a, b) => byName({ name: a }, { name: b }));
+      return documentById(id);
+    },
+    addFiles: async ({ id, fileIds }: { id: string; fileIds: string[] }) => {
+      await reachable();
+      signedIn();
+      const document = storedDocument(id);
+      if (document.fileIds.length + fileIds.length > MAX_FILES_PER_DOCUMENT) {
+        throw defined("CONFLICT", `A document holds up to ${MAX_FILES_PER_DOCUMENT} files.`);
+      }
+      for (const fileId of fileIds) {
+        const file = vault.files.get(fileId);
+        if (file?.documentId !== null) throw defined("NOT_FOUND", "A file is no longer uploaded.");
+        file.documentId = id;
+        if (PREVIEWED.test(file.name)) Object.assign(file, { preview: "pending", text: "pending" });
+      }
+      document.fileIds.push(...fileIds);
+      return documentById(id);
+    },
+    reorderFiles: async ({ id, fileIds }: { id: string; fileIds: string[] }) => {
+      await reachable();
+      signedIn();
+      const document = storedDocument(id);
+      if ([...fileIds].sort().join() !== [...document.fileIds].sort().join()) {
+        throw defined("CONFLICT", "The files of this document changed meanwhile. Reload and try again.");
+      }
+      document.fileIds = [...fileIds];
+      return documentById(id);
+    },
+    removeFile: async ({ id, fileId }: { id: string; fileId: string }) => {
+      await reachable();
+      signedIn();
+      const document = storedDocument(id);
+      if (!document.fileIds.includes(fileId))
+        throw defined("NOT_FOUND", "This file is no longer in the document.");
+      if (document.fileIds.length === 1) {
+        throw defined("CONFLICT", "A document keeps at least one file. Delete the document instead.");
+      }
+      document.fileIds = document.fileIds.filter((candidate) => candidate !== fileId);
+      vault.files.delete(fileId);
+      return documentById(id);
+    },
+    remove: async ({ id }: { id: string }) => {
+      await reachable();
+      signedIn();
+      const document = storedDocument(id);
+      for (const fileId of document.fileIds) vault.files.delete(fileId);
+      vault.documents = vault.documents.filter((candidate) => candidate !== document);
     },
   },
 };

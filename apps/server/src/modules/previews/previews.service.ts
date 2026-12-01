@@ -49,7 +49,10 @@ export async function makePreview(deps: PreviewsDeps, fileId: string): Promise<v
     const target = deps.storage.derivedDir(fileId);
     await rm(target, { recursive: true, force: true });
     await rename(work, target);
-    recordPreview(deps.documents, fileId, { status: "ready", pages: sources.length });
+    // A file removed while its preview was made takes the preview with it.
+    if (!recordPreview(deps.documents, fileId, { status: "ready", pages: sources.length })) {
+      await rm(target, { recursive: true, force: true });
+    }
   } finally {
     await rm(work, { recursive: true, force: true });
   }
@@ -59,7 +62,9 @@ export async function makePreview(deps: PreviewsDeps, fileId: string): Promise<v
 export function previewJob(deps: PreviewsDeps): JobHandler {
   return {
     run: (fileId) => makePreview(deps, fileId),
-    failed: (fileId) => recordPreview(deps.documents, fileId, { status: "failed" }),
+    failed: (fileId) => {
+      recordPreview(deps.documents, fileId, { status: "failed" });
+    },
   };
 }
 

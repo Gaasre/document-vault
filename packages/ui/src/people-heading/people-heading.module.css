@@ -1,0 +1,92 @@
+@layer components {
+  .people {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) 26px;
+    min-width: 0;
+  }
+
+  .person {
+    position: relative;
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 5px;
+    padding: 2px 0;
+    color: var(--color-text-faint);
+    font-size: var(--text-3xl);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+    letter-spacing: var(--tracking-tight);
+    white-space: nowrap;
+    transition:
+      color var(--motion-base) var(--ease-out),
+      opacity var(--motion-base) var(--ease-out),
+      transform var(--motion-base) var(--ease-spring);
+  }
+
+  .person:hover {
+    color: var(--color-text-muted);
+  }
+
+  .person:active {
+    transform: scale(0.97);
+  }
+
+  .person[aria-pressed="true"] {
+    color: var(--color-text);
+  }
+
+  .person[data-empty] {
+    opacity: 0.5;
+  }
+
+  .count {
+    margin-top: 6px;
+    color: var(--color-text-subtle);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    line-height: 1;
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
+    opacity: 0;
+    transform: translateX(-4px);
+    transition:
+      opacity var(--motion-base) var(--ease-out),
+      transform var(--motion-base) var(--ease-out);
+  }
+
+  .person[aria-pressed="true"] .count,
+  .person:hover .count {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* Phones: one row that scrolls sideways from edge to edge, counts always shown. */
+  @media (max-width: 720px) {
+    .people {
+      flex: none;
+      flex-wrap: nowrap;
+      gap: 20px;
+      width: calc(100% + 2 * var(--space-4));
+      max-width: none;
+      margin-inline: calc(-1 * var(--space-4));
+      padding-inline: var(--space-4);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .people::-webkit-scrollbar {
+      display: none;
+    }
+
+    .person {
+      font-size: var(--text-xl);
+    }
+
+    .count {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}

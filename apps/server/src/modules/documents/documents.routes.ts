@@ -1,8 +1,15 @@
 import type { UploadError } from "@document-vault/contract";
+import { downloadZip } from "client-zip";
 import { type Context, Hono } from "hono";
-import { fileResponse } from "../../platform/file-response";
+import { attachment, fileResponse } from "../../platform/file-response";
 import type { MemberEnv, RouteGuard } from "../accounts/accounts.guards";
-import { type DocumentsDeps, findSavedFile, receiveUpload, UploadRefused } from "./documents.service";
+import {
+  type DocumentsDeps,
+  findDocumentDownload,
+  findSavedFile,
+  receiveUpload,
+  UploadRefused,
+} from "./documents.service";
 
 /** Page images never change for a file id, so browsers keep them; they are private to the signed-in browser. */
 const PREVIEW_CACHE = "private, max-age=31536000, immutable";
@@ -48,6 +55,22 @@ export function documentsRoutes(deps: DocumentsDeps, signedIn: RouteGuard): Hono
     return response ?? notFound(c);
   });
 
+  // Every original of a document in one ZIP, streamed as it is written. The files
+  // are stored, not compressed again: PDFs and photos are compressed already.
+  routes.get("/documents/:id/files.zip", signedIn, (c) => {
+    const download = findDocumentDownload(deps, c.req.param("id"));
+    if (!download) return notFound(c);
+    const entries = download.files.map((file) => ({
+      name: file.name,
+      lastModified: file.uploadedAt,
+      input: Bun.file(file.path),
+    }));
+    const zip = downloadZip(entries, { metadata: entries });
+    zip.headers.set("Content-Disposition", attachment(`${safeFileName(download.title)}.zip`));
+    zip.headers.set("Cache-Control", "private, no-store");
+    return zip;
+  });
+
   routes.get("/files/:id/pages/:page", signedIn, async (c) => {
     const file = findSavedFile(deps, c.req.param("id"));
     const page = Number(c.req.param("page"));
@@ -72,6 +95,12 @@ export function documentsRoutes(deps: DocumentsDeps, signedIn: RouteGuard): Hono
   });
 
   return routes;
+}
+
+/** A title as a file name: without the characters that file systems refuse. */
+function safeFileName(title: string): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are among those removed.
+  return title.replace(/[\u0000-\u001f\u007f\\/:*?"<>|]+/g, "-").trim() || "Document";
 }
 
 /** A limit as people say it: "95 MB". */

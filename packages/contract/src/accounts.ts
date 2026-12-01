@@ -46,7 +46,8 @@ export const AUTH_ERRORS = {
   FORBIDDEN: { message: "Only the admin can do this." },
 } as const;
 
-const signedIn = oc.errors({ UNAUTHORIZED: AUTH_ERRORS.UNAUTHORIZED });
+/** The base of every procedure a member calls once signed in. */
+export const signedIn = oc.errors({ UNAUTHORIZED: AUTH_ERRORS.UNAUTHORIZED });
 
 const adminOnly = signedIn.errors({ FORBIDDEN: AUTH_ERRORS.FORBIDDEN });
 

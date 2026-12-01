@@ -5,6 +5,9 @@
  */
 import type { ContractRouterClient } from "@orpc/contract";
 import { me, members, setup } from "./accounts";
+import { types } from "./doc-types";
+import { documents, tags } from "./documents";
+import { persons } from "./persons";
 import { system } from "./system";
 
 export const contract = {
@@ -12,6 +15,10 @@ export const contract = {
   setup,
   me,
   members,
+  persons,
+  types,
+  tags,
+  documents,
 };
 
 export type Contract = typeof contract;
@@ -33,4 +40,31 @@ export {
   type Role,
   RoleSchema,
 } from "./accounts";
+export { type DocType, DocTypeNameSchema, DocTypeSchema } from "./doc-types";
+export {
+  type Document,
+  DocumentDateSchema,
+  type DocumentFile,
+  DocumentFileSchema,
+  DocumentPageSchema,
+  DocumentSchema,
+  type DocumentSummary,
+  DocumentSummarySchema,
+  DocumentTitleSchema,
+  fileUrls,
+  MAX_FILES_PER_DOCUMENT,
+  MAX_TAGS_PER_DOCUMENT,
+  type NewDocument,
+  NewDocumentSchema,
+  type PreviewStatus,
+  PreviewStatusSchema,
+  TagSchema,
+  TagsSchema,
+  type UploadError,
+  UploadErrorSchema,
+  type UploadedFile,
+  UploadedFileSchema,
+} from "./documents";
+export { type Person, PersonNameSchema, PersonSchema } from "./persons";
 export { type SystemInfo, SystemInfoSchema } from "./system";
+export { foldName } from "./text";

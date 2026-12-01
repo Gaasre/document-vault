@@ -87,16 +87,17 @@ Procedure groups: `system`, `setup`, `me`, `persons`, `people` (the admin's Peop
 
 Bytes do not go through oRPC. Plain Hono routes handle them, because `<img>` tags, caching, range requests and upload progress need ordinary HTTP:
 
-| Route                          | Does                                                                     |
-| ------------------------------ | ------------------------------------------------------------------------ |
-| `PUT /api/uploads?name=`       | Streams one file to disk while hashing it; up to `MAX_UPLOAD_MB` (95 MB) |
-| `GET /api/files/:id/original`  | Streams the original unchanged, as a download, with range support        |
-| `GET /api/files/:id/pages/:n`  | One page preview as WebP, cached as immutable                            |
-| `GET /api/files/:id/thumb`     | The small thumbnail for the list                                         |
-| `POST /api/auth/sign-in/email` | Better Auth's sign-in; sets the session cookie                           |
-| `POST /api/auth/sign-out`      | Better Auth's sign-out; every other Better Auth route stays closed       |
-| `/rpc/*`                       | The oRPC handler                                                         |
-| `GET /healthz`                 | Health check for Docker                                                  |
+| Route                              | Does                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------ |
+| `PUT /api/uploads?name=`           | Streams one file to disk while hashing it; up to `MAX_UPLOAD_MB` (95 MB) |
+| `GET /api/files/:id/original`      | Streams the original unchanged, as a download, with range support        |
+| `GET /api/documents/:id/files.zip` | Every original of a document in one ZIP, streamed, stored uncompressed   |
+| `GET /api/files/:id/pages/:n`      | One page preview as WebP, cached as immutable                            |
+| `GET /api/files/:id/thumb`         | The small thumbnail for the list                                         |
+| `POST /api/auth/sign-in/email`     | Better Auth's sign-in; sets the session cookie                           |
+| `POST /api/auth/sign-out`          | Better Auth's sign-out; every other Better Auth route stays closed       |
+| `/rpc/*`                           | The oRPC handler                                                         |
+| `GET /healthz`                     | Health check for Docker                                                  |
 
 Adding a document takes two steps. Each file is uploaded on its own as soon as it is chosen, and the answer gives its id; then `documents.create` saves the details and claims the uploads, in order, in one transaction. Only the member who uploaded a file can claim it, and only files of a saved document are served.
 

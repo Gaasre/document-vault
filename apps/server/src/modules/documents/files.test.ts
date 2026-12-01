@@ -11,7 +11,7 @@ async function savedContract() {
   ]);
   const [file] = document.files;
   if (!file) throw new Error("the document has no file");
-  return { vault, cookie: library.admin.cookie, file };
+  return { vault, cookie: library.admin.cookie, document, file };
 }
 
 describe("downloading an original", () => {
@@ -50,11 +50,44 @@ describe("downloading an original", () => {
   });
 });
 
+test("downloads every file of a document in one zip, each under its own name", async () => {
+  const vault = createTestApp();
+  const library = await setUpLibrary(vault);
+  const saved = await library.addDocument([
+    { bytes: rentalContract, name: "Mietvertrag.pdf" },
+    { bytes: rentalContract, name: "mietvertrag.pdf" },
+  ]);
+
+  const response = await vault.get(library.admin.cookie, fileUrls.allFiles(saved.id));
+
+  expect(response.headers.get("content-disposition")).toBe(
+    `attachment; filename="Rental contract.zip"; filename*=UTF-8''Rental%20contract.zip`,
+  );
+  const zip = Buffer.from(await response.arrayBuffer());
+  expect(zipEntryNames(zip)).toEqual(["Mietvertrag.pdf", "mietvertrag (2).pdf"]);
+  expect(zip.includes(Buffer.from(rentalContract))).toBe(true);
+});
+
+/** The names in a ZIP's central directory, in order. */
+function zipEntryNames(zip: Buffer): string[] {
+  const names: string[] = [];
+  for (let at = zip.indexOf("PK\x01\x02"); at !== -1; at = zip.indexOf("PK\x01\x02", at + 46)) {
+    names.push(zip.toString("utf8", at + 46, at + 46 + zip.readUInt16LE(at + 28)));
+  }
+  return names;
+}
+
 test("every file route needs a member who is signed in", async () => {
-  const { vault, file } = await savedContract();
+  const { vault, document, file } = await savedContract();
 
   expect((await vault.upload(undefined, rentalContract, "mietvertrag.pdf")).status).toBe(401);
-  for (const path of [fileUrls.original(file.id), fileUrls.page(file.id, 1), fileUrls.thumb(file.id)]) {
+  const paths = [
+    fileUrls.original(file.id),
+    fileUrls.allFiles(document.id),
+    fileUrls.page(file.id, 1),
+    fileUrls.thumb(file.id),
+  ];
+  for (const path of paths) {
     expect((await vault.get(undefined, path)).status).toBe(401);
   }
 });

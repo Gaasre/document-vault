@@ -406,6 +406,33 @@ export function findSavedFile(deps: DocumentsDeps, id: string): FileRow | undefi
   return row?.documentId ? row : undefined;
 }
 
+/** A file to put in a download of a whole document. */
+export interface FileToDownload {
+  /** Its name, made unique within the document. */
+  name: string;
+  path: string;
+  uploadedAt: Date;
+}
+
+/**
+ * A saved document's title and files, in order, to download them all in one
+ * go. Two files never share a name: a later one becomes "name (2).pdf".
+ */
+export function findDocumentDownload(
+  deps: DocumentsDeps,
+  id: string,
+): { title: string; files: FileToDownload[] } | undefined {
+  const row = findDocumentRow(deps.db, id);
+  if (!row) return undefined;
+  const taken = new Set<string>();
+  const files = filesOfDocuments(deps.db, [id]).map((file) => ({
+    name: uniqueName(file.name, taken),
+    path: deps.storage.originalPath(file.id),
+    uploadedAt: file.createdAt,
+  }));
+  return { title: row.title, files };
+}
+
 /**
  * What the preview and text jobs need: a saved file in a format the vault
  * previews and reads, and where its bytes are.
@@ -565,6 +592,16 @@ function attachUploads(deps: DocumentsDeps, documentId: string, uploads: readonl
 async function removeFileBytes(deps: DocumentsDeps, fileId: string): Promise<void> {
   await rm(deps.storage.originalPath(fileId), { force: true });
   await rm(deps.storage.derivedDir(fileId), { recursive: true, force: true });
+}
+
+/** The name, or "name (2).ext" and so on when it is taken already, ignoring case; then marks it taken. */
+function uniqueName(name: string, taken: Set<string>): string {
+  const dot = name.lastIndexOf(".");
+  const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  let candidate = name;
+  for (let copy = 2; taken.has(foldName(candidate)); copy += 1) candidate = `${stem} (${copy})${extension}`;
+  taken.add(foldName(candidate));
+  return candidate;
 }
 
 /** The search for words and the filters, as the repo takes them, and the searched words. */

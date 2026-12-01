@@ -267,12 +267,14 @@ export const tags = {
  *   query parameter. Answers 201 with an `UploadedFile`, 413 when the file is
  *   larger than the vault's limit, or 400 when it is empty.
  * - `original`: GET the file exactly as uploaded, as a download.
+ * - `allFiles`: GET every file of a document, as uploaded, in one ZIP download.
  * - `page`: GET one page as a WebP image, counting from 1, once the preview is ready.
  * - `thumb`: GET a small WebP image of the first page, for the library.
  */
 export const fileUrls = {
   upload: (name: string) => `/api/uploads?name=${encodeURIComponent(name)}`,
   original: (fileId: string) => `/api/files/${encodeURIComponent(fileId)}/original`,
+  allFiles: (documentId: string) => `/api/documents/${encodeURIComponent(documentId)}/files.zip`,
   page: (fileId: string, page: number) => `/api/files/${encodeURIComponent(fileId)}/pages/${page}`,
   thumb: (fileId: string) => `/api/files/${encodeURIComponent(fileId)}/thumb`,
 };

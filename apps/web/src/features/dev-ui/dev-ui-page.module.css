@@ -1,24 +1,57 @@
 @layer app {
   .page {
     display: grid;
-    gap: var(--space-6);
-    padding: var(--space-8) var(--space-4);
+    gap: var(--space-10);
+    max-width: 60rem;
+    margin-inline: auto;
+    padding: var(--space-8) var(--space-4) 30rem;
+  }
+
+  .title {
+    font-size: var(--text-3xl);
+    letter-spacing: var(--tracking-tight);
+  }
+
+  .heading {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
   }
 
   .section {
     display: grid;
-    gap: var(--space-3);
+    gap: var(--space-4);
   }
 
-  .form {
+  .form,
+  .panel {
     display: grid;
     gap: var(--space-4);
     max-width: 26rem;
   }
 
+  .panel {
+    display: block;
+    max-width: 360px;
+  }
+
   .row {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-3);
+  }
+
+  .island {
+    display: flex;
+    align-items: center;
+    width: min(var(--page-narrow-width), 100%);
+    height: var(--control-island);
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--color-glass);
+    -webkit-backdrop-filter: var(--blur-glass);
+    backdrop-filter: var(--blur-glass);
+    box-shadow: var(--shadow-float), var(--edge-glass);
   }
 }

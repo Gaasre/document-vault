@@ -1,0 +1,144 @@
+@layer components {
+  .stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
+
+  .pages {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    min-width: 0;
+  }
+
+  .page {
+    min-width: 0;
+    scroll-margin-top: 96px;
+  }
+
+  .image {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: var(--radius-page);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-page);
+  }
+
+  /* A library card's picture grows into this page when its document opens. */
+  .image[data-first-page] {
+    view-transition-name: document-page;
+  }
+
+  .tile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    place-items: center;
+    gap: 14px;
+    aspect-ratio: 4 / 3;
+    padding: var(--space-6);
+    border-radius: var(--radius-panel);
+    background: var(--color-fill);
+    color: var(--color-text-subtle);
+    font-size: var(--text-xs);
+    text-align: center;
+  }
+
+  .tileName {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    overflow-wrap: anywhere;
+  }
+
+  .counter {
+    position: sticky;
+    bottom: 22px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-self: center;
+    height: 36px;
+    margin-top: -58px;
+    margin-bottom: 22px;
+    padding: 0 15px;
+    border-radius: var(--radius-full);
+    background: var(--color-glass);
+    color: var(--color-text);
+    -webkit-backdrop-filter: var(--blur-glass);
+    backdrop-filter: var(--blur-glass);
+    box-shadow: var(--shadow-float), var(--edge-glass);
+    font-size: 0.84375rem;
+    font-weight: var(--weight-medium);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* Narrow windows: several pages become a row you swipe, so the details stay one thumb away. */
+  @media (max-width: 900px) {
+    .pages[data-many],
+    .stage[data-small] .pages {
+      --gutter-start: calc(max(var(--space-4), env(safe-area-inset-left, 0px)) + clamp(0px, 2.6vw, 28px));
+      --gutter-end: calc(max(var(--space-4), env(safe-area-inset-right, 0px)) + clamp(0px, 2.6vw, 28px));
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-3);
+      margin-inline: calc(-1 * var(--gutter-start)) calc(-1 * var(--gutter-end));
+      padding: 4px var(--gutter-end) 30px var(--gutter-start);
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scroll-padding-inline: var(--gutter-start) var(--gutter-end);
+      scrollbar-width: none;
+    }
+
+    .pages[data-many]::-webkit-scrollbar,
+    .stage[data-small] .pages::-webkit-scrollbar {
+      display: none;
+    }
+
+    .pages[data-many] .image,
+    .stage[data-small] .image {
+      box-shadow: var(--shadow-page-sm);
+    }
+
+    .pages[data-many] .page {
+      flex: 0 0 86%;
+      scroll-snap-align: start;
+    }
+
+    .stage[data-small] .page {
+      flex: 0 0 min(40%, 210px);
+      scroll-snap-align: start;
+    }
+
+    .stage[data-small] .image {
+      border-radius: 8px;
+    }
+
+    .stage[data-small] .tile {
+      aspect-ratio: 3 / 4;
+      padding: 10px;
+      border-radius: 14px;
+    }
+
+    .stage[data-small] .tile svg {
+      width: 34px;
+      height: 34px;
+    }
+
+    .counter {
+      position: static;
+      height: 28px;
+      margin: -18px 0 0;
+      padding: 0 12px;
+      background: var(--color-fill);
+      color: var(--color-text-muted);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      box-shadow: none;
+      font-size: var(--text-xs);
+    }
+  }
+}

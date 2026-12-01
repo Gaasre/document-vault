@@ -1,12 +1,46 @@
+/* The page itself. Everything else is styled by its own component. */
+
 body {
+  min-height: 100dvh;
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-sans);
-  font-size: var(--text-md);
-  line-height: var(--leading-normal);
+  font-size: var(--text-base);
+  line-height: var(--leading-snug);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* A strip the page colour under the phone's status bar, so content scrolls away beneath it. */
+body::before {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: var(--z-sticky);
+  height: env(safe-area-inset-top, 0px);
+  background: var(--color-bg);
+  content: "";
 }
 
 :focus-visible {
   outline: var(--border-thick) solid var(--color-focus);
-  outline-offset: var(--border-thick);
+  outline-offset: 3px;
+}
+
+/* A search hit, inside running text or on a card. */
+mark {
+  margin: 0 -2px;
+  padding: 0 2px;
+  border-radius: var(--radius-sm);
+  background: var(--color-highlight);
+  color: var(--color-on-highlight);
+}
+
+/* Text only screen readers hear, such as a result count. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

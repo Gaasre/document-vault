@@ -1,0 +1,312 @@
+@layer components {
+  /* Title: large, and typed in place on the add screen. */
+  .title {
+    display: block;
+    width: calc(100% + 24px);
+    min-height: 50px;
+    margin: 0 -12px;
+    padding: var(--space-2) var(--space-3);
+    border-radius: 14px;
+    font-size: var(--text-2xl);
+    font-weight: var(--weight-bold);
+    line-height: 1.14;
+    letter-spacing: -0.025em;
+    overflow-wrap: anywhere;
+  }
+
+  .titleField {
+    overflow: hidden;
+    border: 0;
+    background: none;
+    outline: none;
+    resize: none;
+    cursor: text;
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      box-shadow var(--motion-base) var(--ease-out);
+  }
+
+  .titleField::placeholder {
+    color: var(--color-text-subtle);
+    opacity: 1;
+  }
+
+  .titleField[data-invalid]::placeholder {
+    color: var(--color-danger);
+  }
+
+  .titleField:focus {
+    background: var(--color-surface);
+    box-shadow: var(--shadow-pill), var(--ring-soft);
+  }
+
+  @media (hover: hover) {
+    .titleField:hover:not(:focus) {
+      background: var(--color-fill);
+    }
+  }
+
+  /* Rows: a label column and the values. */
+  .list {
+    display: grid;
+    gap: 2px;
+    margin-top: var(--space-3);
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: 78px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .label {
+    padding-top: 10px;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: 20px;
+    transition: color var(--motion-fast) var(--ease-out);
+  }
+
+  .row[data-invalid] .label {
+    color: var(--color-danger);
+    font-weight: var(--weight-medium);
+  }
+
+  .values {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-width: 0;
+    min-height: var(--control-md);
+  }
+
+  .values[data-wrap] {
+    gap: 6px;
+    padding: 5px 0;
+  }
+
+  /* A value: read, or pressed to change it. */
+  .text,
+  .value {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    min-height: var(--control-md);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    line-height: 20px;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
+  .text {
+    padding: 6px 0;
+  }
+
+  .value {
+    margin-inline-start: -12px;
+    padding: 6px var(--space-3);
+    border-radius: var(--radius-md);
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      color var(--motion-fast) var(--ease-out);
+  }
+
+  .text[data-unset],
+  .value[data-unset] {
+    color: var(--color-text-subtle);
+    font-weight: var(--weight-regular);
+  }
+
+  .row[data-invalid] .value[data-unset],
+  .row[data-invalid] [data-unset] {
+    color: var(--color-danger);
+  }
+
+  @media (hover: hover) {
+    .value:hover {
+      background: var(--color-fill);
+    }
+
+    .value[data-unset]:hover {
+      color: var(--color-text-muted);
+    }
+  }
+
+  /* Every option in a row: the chosen one in ink, the rest faded once one is chosen. */
+  .options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .option {
+    min-height: var(--control-md);
+    padding: 0 9px;
+    border-radius: var(--radius-md);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      color var(--motion-fast) var(--ease-out),
+      transform var(--motion-base) var(--ease-spring);
+  }
+
+  .option:first-child {
+    margin-inline-start: -9px;
+  }
+
+  .option:active {
+    transform: scale(0.94);
+  }
+
+  .options[data-chosen] .option:not([aria-pressed="true"]) {
+    color: var(--color-text-faint);
+  }
+
+  .option[aria-pressed="true"] {
+    color: var(--color-text);
+    font-weight: var(--weight-bold);
+  }
+
+  .row[data-invalid] .option {
+    color: var(--color-danger);
+  }
+
+  .option[data-add] {
+    display: inline-grid;
+    place-items: center;
+    width: 34px;
+    padding: 0;
+  }
+
+  .option[data-add] svg {
+    transition: transform var(--motion-slow) var(--ease-spring);
+  }
+
+  @media (hover: hover) {
+    .option:hover {
+      background: var(--color-fill);
+    }
+
+    .options .option:not([aria-pressed="true"]):hover {
+      color: var(--color-text-muted);
+    }
+
+    .option[data-add]:hover svg {
+      transform: rotate(90deg);
+    }
+  }
+
+  /* A small field opened in place: a new name, or a date. */
+  .inline {
+    width: 116px;
+    height: 34px;
+    margin-inline-start: 4px;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--color-surface);
+    box-shadow: var(--shadow-pill), var(--ring-soft);
+    outline: none;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+  }
+
+  .inline[aria-invalid="true"] {
+    background: var(--color-danger-wash);
+  }
+
+  .inline[data-date] {
+    width: auto;
+    height: var(--control-md);
+    margin-inline-start: -12px;
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-md);
+  }
+
+  /* Tags. */
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: var(--radius-full);
+    background: var(--color-fill);
+    font-size: 0.84375rem;
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+  }
+
+  .tag[data-removable] {
+    padding-inline-end: 3px;
+  }
+
+  .remove {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    margin-inline-start: 2px;
+    border-radius: var(--radius-full);
+    color: var(--color-text-subtle);
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      color var(--motion-fast) var(--ease-out);
+  }
+
+  /* A finger needs more than the drawn 22px. */
+  .remove::after {
+    position: absolute;
+    inset: -5px;
+    content: "";
+  }
+
+  @media (hover: hover) {
+    .remove:hover {
+      background: var(--color-surface-hover);
+      color: var(--color-text);
+    }
+  }
+
+  .tagInput {
+    flex: 1;
+    min-width: 74px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    background: none;
+    outline: none;
+    font-size: var(--text-sm);
+  }
+
+  .tagInput::placeholder {
+    color: var(--color-text-subtle);
+    opacity: 1;
+  }
+
+  @supports (field-sizing: content) {
+    .tagInput {
+      flex: 0 1 auto;
+      min-width: 38px;
+      max-width: 100%;
+      field-sizing: content;
+    }
+  }
+
+  @media (max-width: 720px) {
+    .title {
+      min-height: 46px;
+      font-size: 1.625rem;
+    }
+
+    .inline,
+    .tagInput {
+      font-size: var(--text-md);
+    }
+  }
+}

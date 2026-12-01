@@ -26,6 +26,12 @@ function submit(name: string) {
   screen.getByRole("button", { name }).click();
 }
 
+/** Opens a menu by its button and chooses one of its items. */
+async function choose(menu: string, item: string) {
+  screen.getByRole("button", { name: menu }).click();
+  (await screen.findByRole("menuitem", { name: item })).click();
+}
+
 function householdWithAdminSignedIn() {
   addAccount(max, "admin");
   const member = addAccount(erika, "member");
@@ -47,13 +53,12 @@ describe("a fresh install", () => {
 
     type("Your name", max.name);
     type("Email", max.email);
-    type("Password", max.password);
-    submit("Create admin account");
+    type(/^Password/, max.password);
+    submit("Create vault");
 
     await screen.findByRole("heading", { name: "Library" });
     expect(here()).toBe("/");
-    expect(screen.getByText(max.name)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Settings" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: `Account of ${max.name}` })).toBeTruthy();
     expect(vault.persons).toMatchObject([{ name: max.name, signIn: { email: max.email, role: "admin" } }]);
   });
 
@@ -73,11 +78,11 @@ describe("signing in", () => {
     type("Email", max.email);
     type("Password", "not the password");
     submit("Sign in");
-    expect((await screen.findByRole("alert")).textContent).toBe("The email or password is not right.");
+    await screen.findByText("That email and password do not match.");
 
     type("Password", max.password);
     submit("Sign in");
-    await screen.findByRole("heading", { name: "People" });
+    await screen.findByRole("heading", { name: "Settings" });
     expect(here()).toBe("/settings");
   });
 
@@ -90,9 +95,7 @@ describe("signing in", () => {
     type("Email", max.email);
     type("Password", max.password);
     submit("Sign in");
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Too many attempts. Try again in 42 seconds.",
-    );
+    await screen.findByText("Too many tries. Wait 42 seconds and try again.");
   });
 
   test("never sends someone to another site afterwards", async () => {
@@ -122,24 +125,21 @@ describe("signing out", () => {
     visit("/");
     await screen.findByRole("heading", { name: "Library" });
 
-    submit("Sign out");
+    await choose(`Account of ${max.name}`, "Sign out");
     await vi.waitFor(() => expect(loadPage).toHaveBeenCalledWith("/sign-in"));
     expect(vault.signedInId).toBeUndefined();
   });
 });
 
 describe("a member who is not the admin", () => {
-  test("has no settings link, and cannot use the settings page", async () => {
+  test("sees settings without the People list", async () => {
     addAccount(max, "admin");
     addAccount(erika, "member");
     signInAs(erika.email);
 
-    visit("/");
-    await screen.findByRole("heading", { name: "Library" });
-    expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
-
     visit("/settings");
-    await screen.findByText("Only the admin can change settings.");
+    await screen.findByRole("heading", { name: "Settings" });
+    expect(screen.queryByRole("list", { name: "People" })).toBeNull();
   });
 });
 
@@ -152,29 +152,28 @@ describe("the admin's People list", () => {
     const list = await screen.findByRole("list", { name: "People" });
     const rows = within(list).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringContaining("Cannot sign in"),
+      "Car",
       expect.stringContaining(erika.email),
       expect.stringContaining(max.email),
     ]);
     expect(rows[2]?.textContent).toContain("Admin");
-    expect(within(list).queryByRole("button", { name: `Remove ${max.name}` })).toBeNull();
   });
 
   test("adds a person who can sign in", async () => {
     addAccount(max, "admin");
     signInAs(max.email);
     visit("/settings");
-    await screen.findByRole("heading", { name: "Add a person" });
+    (await screen.findByRole("button", { name: "Add person" })).click();
+    const dialog = await screen.findByRole("dialog", { name: "Add a person" });
 
     type("Name", erika.name);
-    screen.getByRole("switch", { name: "Can sign in" }).click();
+    within(dialog).getByRole("switch", { name: "Can sign in" }).click();
     await screen.findByLabelText("Email");
     type("Email", erika.email);
-    type("Password", erika.password);
-    submit("Add person");
+    type(/^Password/, erika.password);
+    within(dialog).getByRole("button", { name: "Add" }).click();
 
-    expect((await screen.findByRole("status")).textContent).toBe("Erika Mustermann can now sign in.");
-    await within(screen.getByRole("list", { name: "People" })).findByText(erika.email);
+    await screen.findByText("Erika Mustermann can now sign in");
     expect(vault.persons).toMatchObject([
       { name: max.name },
       { name: erika.name, signIn: { email: erika.email, role: "member" } },
@@ -184,14 +183,15 @@ describe("the admin's People list", () => {
   test("marks an email that already signs in on the email field", async () => {
     householdWithAdminSignedIn();
     visit("/settings");
-    await screen.findByRole("heading", { name: "Add a person" });
+    (await screen.findByRole("button", { name: "Add person" })).click();
+    const dialog = await screen.findByRole("dialog", { name: "Add a person" });
 
     type("Name", "Erika Again");
-    screen.getByRole("switch", { name: "Can sign in" }).click();
+    within(dialog).getByRole("switch", { name: "Can sign in" }).click();
     await screen.findByLabelText("Email");
     type("Email", erika.email);
-    type("Password", "another long passphrase");
-    submit("Add person");
+    type(/^Password/, "another long passphrase");
+    within(dialog).getByRole("button", { name: "Add" }).click();
 
     await screen.findByText("An account with this email already exists.");
     expect(screen.getByLabelText("Email").getAttribute("aria-invalid")).toBe("true");
@@ -202,14 +202,15 @@ describe("the admin's People list", () => {
     householdWithAdminSignedIn();
     const leo = addPerson("Leo Mustermann");
     visit("/settings");
-    (await screen.findByRole("button", { name: "Let Leo Mustermann sign in" })).click();
-    const form = await screen.findByRole("form", { name: "Let Leo Mustermann sign in" });
+    await screen.findByRole("list", { name: "People" });
+    await choose("Options for Leo Mustermann", "Let them sign in…");
+    const dialog = await screen.findByRole("dialog", { name: "Let Leo Mustermann sign in?" });
 
     type("Email", "leo@example.com");
-    type("Password", "leos long passphrase");
-    within(form).getByRole("button", { name: "Allow sign-in" }).click();
+    type(/^Password/, "leos long passphrase");
+    within(dialog).getByRole("button", { name: "Allow" }).click();
 
-    expect((await screen.findByRole("status")).textContent).toBe("Leo Mustermann can now sign in.");
+    await screen.findByText("Leo Mustermann can now sign in");
     expect(vault.persons.find((person) => person.id === leo.id)?.signIn).toMatchObject({
       email: "leo@example.com",
     });
@@ -218,12 +219,14 @@ describe("the admin's People list", () => {
   test("sets a new password for someone", async () => {
     const { member } = householdWithAdminSignedIn();
     visit("/settings");
-    (await screen.findByRole("button", { name: `Set a new password for ${erika.name}` })).click();
-    await screen.findByLabelText(`New password for ${erika.name}`);
-    type(`New password for ${erika.name}`, "a brand new passphrase");
-    submit("Save password");
+    await screen.findByRole("list", { name: "People" });
+    await choose(`Options for ${erika.name}`, "Set a new password");
+    const dialog = await screen.findByRole("dialog", { name: `New password for ${erika.name}` });
 
-    expect((await screen.findByRole("status")).textContent).toBe(`Password changed for ${erika.name}.`);
+    type(/^New password, /, "a brand new passphrase");
+    within(dialog).getByRole("button", { name: "Set password" }).click();
+
+    await screen.findByText("Password changed");
     expect(vault.persons.find((person) => person.id === member.id)?.signIn?.password).toBe(
       "a brand new passphrase",
     );
@@ -232,12 +235,22 @@ describe("the admin's People list", () => {
   test("removes a person after asking", async () => {
     householdWithAdminSignedIn();
     visit("/settings");
-    (await screen.findByRole("button", { name: `Remove ${erika.name}` })).click();
+    await screen.findByRole("list", { name: "People" });
+    await choose(`Options for ${erika.name}`, "Remove…");
     const dialog = await screen.findByRole("alertdialog", { name: `Remove ${erika.name}?` });
     within(dialog).getByRole("button", { name: "Remove" }).click();
 
     await vi.waitFor(() => expect(screen.queryByText(erika.email)).toBeNull());
     expect(vault.persons).toHaveLength(1);
+  });
+
+  test("cannot remove the admin", async () => {
+    householdWithAdminSignedIn();
+    visit("/settings");
+    await screen.findByRole("list", { name: "People" });
+    screen.getByRole("button", { name: `Options for ${max.name}` }).click();
+    await screen.findByRole("menuitem", { name: "Rename" });
+    expect(screen.queryByRole("menuitem", { name: "Remove…" })).toBeNull();
   });
 });
 

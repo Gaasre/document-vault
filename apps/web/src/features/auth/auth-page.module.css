@@ -1,40 +1,50 @@
 @layer app {
   .page {
     display: grid;
+    align-items: center;
     min-height: 100dvh;
-    place-items: center;
-    padding: var(--space-8) var(--page-gutter);
+    padding-inline: max(var(--space-4), env(safe-area-inset-left, 0px))
+      max(var(--space-4), env(safe-area-inset-right, 0px));
   }
 
-  .card {
+  .box {
     display: grid;
-    gap: var(--space-6);
-    width: min(26rem, 100%);
-    padding: var(--space-8) var(--space-6);
-    border-radius: var(--radius-lg);
-    background: var(--color-surface);
-    box-shadow: var(--shadow-raised);
-  }
-
-  .heading {
-    display: grid;
-    gap: var(--space-2);
+    justify-items: center;
+    width: min(360px, 100%);
+    margin-inline: auto;
+    padding-block: 48px 96px;
+    text-align: center;
   }
 
   .title {
-    font-family: var(--font-display);
+    margin-top: 20px;
     font-size: var(--text-2xl);
+    font-weight: var(--weight-bold);
     line-height: var(--leading-tight);
-  }
-
-  .intro,
-  .hint {
-    color: var(--color-text-muted);
-    font-size: var(--text-sm);
+    letter-spacing: -0.028em;
   }
 
   .form {
     display: grid;
-    gap: var(--space-4);
+    gap: var(--space-3);
+    width: 100%;
+    margin-top: 30px;
+    text-align: start;
+  }
+
+  .note {
+    margin-top: 22px;
+    color: var(--color-text-subtle);
+    font-size: 0.875rem;
+  }
+
+  @media (max-width: 720px) {
+    .box {
+      padding-block: 32px 72px;
+    }
+
+    .title {
+      font-size: var(--text-xl);
+    }
   }
 }

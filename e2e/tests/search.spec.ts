@@ -36,17 +36,18 @@ test("a scan is found by a word that exists only in its picture, and downloads u
     "Rechnung für Max Mustermann",
     "Kontrolle und Reinigung",
   ]);
-  await page
+  const add = page.getByRole("region", { name: "Add a document" });
+  await add
     .locator("input[type=file]")
     .setInputFiles({ name: "scan.png", mimeType: "image/png", buffer: scan });
-  await expect(page.getByText("Uploaded")).toBeVisible();
-  await page.getByLabel("Title").fill(title);
-  await page.getByRole("combobox", { name: "Person" }).fill(admin.name);
-  await page.getByRole("option", { name: admin.name, exact: true }).click();
-  await page.getByRole("combobox", { name: "Type" }).fill("Medi");
-  await page.getByRole("option", { name: "Medical" }).click();
-  await page.getByRole("button", { name: "Save document" }).click();
-  await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+  // The file shows its type and size once it has uploaded.
+  await expect(add.getByRole("list", { name: "Files" })).toContainText("PNG,");
+  await add.getByLabel("Title").fill(title);
+  await add.getByRole("button", { name: admin.name, exact: true }).click();
+  await add.getByRole("button", { name: "Choose a type" }).click();
+  await page.getByRole("menuitemradio", { name: "Medical" }).click();
+  await add.getByRole("button", { name: "Add to vault" }).click();
+  await expect(page.getByRole("region", { name: "Notifications" })).toContainText("Added to the vault");
 
   // The vault reads the text in the background; search finds the scan once it has.
   const card = page.getByRole("link", { name: new RegExp(title) });

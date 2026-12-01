@@ -1,0 +1,156 @@
+@layer components {
+  .gutter,
+  .bar {
+    padding-inline: max(var(--space-4), env(safe-area-inset-left, 0px))
+      max(var(--space-4), env(safe-area-inset-right, 0px));
+  }
+
+  .inner {
+    max-width: var(--page-max-width);
+    margin-inline: auto;
+    padding-inline: clamp(0px, 2.6vw, 28px);
+  }
+
+  .inner[data-width="wide"] {
+    max-width: 71rem;
+  }
+
+  .inner[data-width="narrow"] {
+    max-width: 48.5rem;
+  }
+
+  /* The sticky row. Only what floats in it takes the pointer. */
+  .bar {
+    position: sticky;
+    top: env(safe-area-inset-top, 0px);
+    z-index: var(--z-sticky);
+    pointer-events: none;
+  }
+
+  .bar > .inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    height: 84px;
+  }
+
+  .bar > .inner > * {
+    pointer-events: auto;
+  }
+
+  /* The veil: the page colour, fading out 34px below the row, over a light blur. */
+  .bar::before {
+    position: absolute;
+    inset: 0 0 -34px;
+    z-index: -1;
+    background: linear-gradient(
+      to bottom,
+      rgb(from var(--color-bg) r g b / 0.94) 0,
+      rgb(from var(--color-bg) r g b / 0.8) 46%,
+      rgb(from var(--color-bg) r g b / 0.4) 76%,
+      rgb(from var(--color-bg) r g b / 0) 100%
+    );
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 52%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0, #000 52%, transparent 100%);
+    content: "";
+  }
+
+  .screen {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-sticky);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: var(--color-bg);
+    outline: none;
+  }
+
+  .back,
+  .actions {
+    display: inline-flex;
+    align-items: center;
+    height: var(--control-capsule);
+    border-radius: var(--radius-full);
+    background: var(--color-glass);
+    color: var(--color-text);
+    -webkit-backdrop-filter: var(--blur-glass);
+    backdrop-filter: var(--blur-glass);
+    box-shadow: var(--shadow-float), var(--edge-glass);
+  }
+
+  .back {
+    gap: 5px;
+    padding: 0 20px 0 14px;
+    font-size: var(--text-base);
+    font-weight: var(--weight-medium);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: transform var(--motion-base) var(--ease-spring);
+  }
+
+  .back svg {
+    transition: transform var(--motion-base) var(--ease-spring);
+  }
+
+  .back:hover svg {
+    transform: translateX(-3px);
+  }
+
+  .back:active {
+    transform: scale(0.96);
+  }
+
+  .actions {
+    gap: var(--space-1);
+    padding: 0 5px;
+  }
+
+  .actions[data-solo] {
+    padding: 0;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  /* Buttons inside a capsule: md height, a little roomier, and the capsule height when alone. */
+  .actions[data-solo] > * {
+    height: var(--control-capsule);
+    padding: 0 24px;
+    font-size: var(--text-base);
+    box-shadow: 0 10px 22px -10px rgb(from var(--color-shade) r g b / 0.55);
+    transition:
+      transform var(--motion-base) var(--ease-spring),
+      opacity var(--motion-base) var(--ease-out);
+  }
+
+  @starting-style {
+    .actions[data-solo] > * {
+      opacity: 0;
+      transform: scale(0.9);
+    }
+  }
+
+  /* The library underneath a screen keeps its scroll position but does not move. */
+  :global(:root[data-screen-open]) {
+    overflow: hidden;
+  }
+
+  @media (max-width: 720px) {
+    .bar > .inner {
+      height: 72px;
+    }
+
+    .back {
+      padding: 0 18px 0 12px;
+    }
+
+    .actions[data-solo] > * {
+      padding: 0 22px;
+    }
+  }
+}

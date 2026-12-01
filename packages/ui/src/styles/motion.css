@@ -1,0 +1,122 @@
+/*
+ * Motion shared by every screen: View Transitions between screens and between
+ * library cards, and the switch that turns motion off.
+ *
+ * The web app starts each transition through one helper, which marks the root
+ * with data-view-transition while it runs:
+ * - "page": another screen opens or closes. The old one fades and shrinks a
+ *   little, the new one rises.
+ * - "document": a card's picture grows into the first page of its document,
+ *   or shrinks back into the card.
+ * - no mark: the library rearranges its cards, which glide to their places.
+ *
+ * The timings are the prototype's, which Gaasre accepted, so a few are written
+ * here as they are rather than as tokens.
+ */
+
+/* Cards glide while the library changes. */
+::view-transition-group(.card) {
+  animation-duration: 440ms;
+  animation-timing-function: var(--ease-out);
+}
+
+::view-transition-old(.card):only-child {
+  animation: 180ms var(--ease-out) both view-transition-card-out;
+}
+
+::view-transition-new(.card):only-child {
+  animation: 380ms var(--ease-out) both view-transition-card-in;
+}
+
+@keyframes view-transition-card-out {
+  to {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+@keyframes view-transition-card-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+/* A card's picture grows into the first page of its document, cropped rather than squashed. */
+::view-transition-group(document-page) {
+  animation-duration: 520ms;
+  animation-timing-function: cubic-bezier(0.3, 1.1, 0.3, 1);
+}
+
+::view-transition-old(document-page),
+::view-transition-new(document-page) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+::view-transition-old(root) {
+  animation-duration: 220ms;
+}
+
+::view-transition-new(root) {
+  animation-duration: 360ms;
+}
+
+/* Moving between screens. */
+:root[data-view-transition="page"]::view-transition-old(root) {
+  animation: 200ms var(--ease-out) both view-transition-page-out;
+}
+
+:root[data-view-transition="page"]::view-transition-new(root) {
+  animation: 440ms var(--ease-out) both view-transition-page-in;
+}
+
+@keyframes view-transition-page-out {
+  to {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+}
+
+@keyframes view-transition-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+/* The island and the list under the search field stay put above moving cards. */
+::view-transition-group(island),
+::view-transition-group(suggestions) {
+  animation: none;
+}
+
+::view-transition-old(island),
+::view-transition-old(suggestions) {
+  display: none;
+}
+
+::view-transition-new(island),
+::view-transition-new(suggestions) {
+  animation: none;
+}
+
+/* Rows of files glide when they are reordered. */
+::view-transition-group(.file-row) {
+  animation-duration: 320ms;
+  animation-timing-function: var(--ease-out);
+}
+
+/* The durations in tokens.css are already zero here; this also stops keyframe animations. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every component's animation */
+    animation: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: as above, for transitions */
+    transition-duration: 0ms !important;
+  }
+}

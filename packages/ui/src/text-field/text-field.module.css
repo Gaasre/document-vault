@@ -1,58 +1,136 @@
 @layer components {
-  .field {
+  .wrap {
     display: grid;
-    gap: var(--space-1);
+    gap: var(--space-3);
   }
 
-  .label {
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
+  .group {
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-pill);
+    text-align: start;
+    transition: box-shadow var(--motion-base) var(--ease-out);
+  }
+
+  .group:focus-within {
+    box-shadow: var(--shadow-pill), var(--ring-soft);
+  }
+
+  .group[data-surface="dialog"] {
+    background: var(--color-fill);
+    box-shadow: none;
+  }
+
+  .group[data-surface="dialog"]:focus-within {
+    box-shadow: 0 0 0 4px var(--color-fill);
+  }
+
+  .field {
+    position: relative;
+    display: block;
+    transition: background-color var(--motion-fast) var(--ease-out);
+  }
+
+  .field + .field {
+    border-top: var(--border-thin) solid var(--color-border);
+  }
+
+  .field[data-invalid] {
+    background: var(--color-danger-wash);
   }
 
   .input {
+    display: block;
     width: 100%;
-    min-height: var(--control-md);
-    padding-inline: var(--space-3);
-    border: var(--border-thin) solid var(--color-border-strong);
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-    color: var(--color-text);
-    /* 16px keeps iOS from zooming in on focus. */
+    min-width: 0;
+    height: var(--control-lg);
+    padding: 0 18px;
+    border: 0;
+    background: none;
+    outline: 0;
     font-size: var(--text-md);
   }
 
-  .field[data-invalid] .input {
-    border-color: var(--color-danger);
+  .group[data-surface="dialog"] .input {
+    height: 50px;
+    padding: 0 var(--space-4);
   }
 
-  .password {
-    display: flex;
-    align-items: stretch;
-    gap: var(--space-2);
+  .input::placeholder {
+    color: var(--color-text-subtle);
+    opacity: 1;
   }
 
-  .toggle {
-    min-width: var(--control-md);
-    padding-inline: var(--space-3);
-    border: var(--border-thin) solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-    color: var(--color-text-muted);
-    font-size: var(--text-sm);
+  .field[data-invalid] .input::placeholder {
+    color: var(--color-danger);
+  }
+
+  /* The date field keeps the browser's picker; an empty one reads as its placeholder would. */
+  .input[type="date"]:not([data-filled]) {
+    color: var(--color-text-subtle);
+  }
+
+  .password .input {
+    padding-inline-end: 56px;
+  }
+
+  .eye {
+    position: absolute;
+    inset-inline-end: 10px;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    margin-top: -17px;
+    border-radius: var(--radius-full);
+    color: var(--color-text-subtle);
     cursor: pointer;
+    transition:
+      color var(--motion-fast) var(--ease-out),
+      background-color var(--motion-fast) var(--ease-out),
+      transform var(--motion-base) var(--ease-spring);
   }
 
-  .toggle:hover {
+  .eye:hover {
     background: var(--color-surface-hover);
+    color: var(--color-text);
   }
 
-  .description {
-    color: var(--color-text-muted);
-    font-size: var(--text-sm);
+  .eye:active {
+    transform: scale(0.9);
+  }
+
+  .eye[data-visible] {
+    color: var(--color-text);
+  }
+
+  .eye [data-part="pupil"] {
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: transform var(--motion-base) var(--ease-spring);
+  }
+
+  .eye [data-part="slash"] {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset var(--motion-base) var(--ease-out);
+  }
+
+  .eye[data-visible] [data-part="pupil"] {
+    transform: scale(0.72);
+  }
+
+  .eye[data-visible] [data-part="slash"] {
+    stroke-dashoffset: 0;
   }
 
   .error {
+    margin: 0 var(--space-1);
     color: var(--color-danger);
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-normal);
   }
 }

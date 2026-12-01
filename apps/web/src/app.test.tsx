@@ -1,3 +1,4 @@
+import { dismissToasts } from "@document-vault/ui";
 import { cleanup, render, screen, within } from "@solidjs/testing-library";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { type } from "./test/dom";
@@ -41,6 +42,8 @@ function householdWithAdminSignedIn() {
 
 afterEach(() => {
   cleanup();
+  // Toasts live outside the page; one left over would answer the next test's search for it.
+  dismissToasts();
   resetVault();
   vi.mocked(loadPage).mockClear();
 });
@@ -140,6 +143,25 @@ describe("a member who is not the admin", () => {
     visit("/settings");
     await screen.findByRole("heading", { name: "Settings" });
     expect(screen.queryByRole("list", { name: "People" })).toBeNull();
+  });
+
+  test("changes their own password with the current one", async () => {
+    addAccount(max, "admin");
+    const member = addAccount(erika, "member");
+    signInAs(erika.email);
+    visit("/settings");
+    await screen.findByRole("button", { name: `Options for ${erika.name}` });
+    await choose(`Options for ${erika.name}`, "Change password");
+    const dialog = await screen.findByRole("dialog", { name: "Change your password" });
+
+    type("Current password", erika.password);
+    type(/^New password, /, "a brand new passphrase");
+    within(dialog).getByRole("button", { name: "Change password" }).click();
+
+    await screen.findByText("Password changed");
+    expect(vault.persons.find((person) => person.id === member.id)?.signIn?.password).toBe(
+      "a brand new passphrase",
+    );
   });
 });
 

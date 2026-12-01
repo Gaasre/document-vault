@@ -14,6 +14,11 @@ export function showToast(message: string) {
   toast.success(message, { id: message, duration: SHOWN_FOR });
 }
 
+/** Closes every toast, as when tests start over on a fresh page. */
+export function dismissToasts() {
+  toast.dismiss();
+}
+
 /** Where toasts appear: a pill at the bottom centre. Place it once, at the app's root. */
 export function Toasts() {
   return (

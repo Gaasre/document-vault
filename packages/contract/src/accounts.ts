@@ -4,8 +4,9 @@ import { z } from "zod";
 /**
  * Accounts: the first-run setup and the member who is signed in. An account is
  * a person who can sign in (see persons.ts); the admin manages that from the
- * People list. Signing in and out are Better Auth's own routes under /api/auth,
- * not procedures, because they set and clear the session cookie.
+ * People list, and each member changes their own password. Signing in and out
+ * are Better Auth's own routes under /api/auth, not procedures, because they
+ * set and clear the session cookie.
  */
 
 /** Long enough to resist guessing over the internet, short enough to type on a phone. */
@@ -74,4 +75,17 @@ export const setup = {
 /** The member who is signed in. */
 export const me = {
   get: signedIn.output(MemberSchema),
+  /**
+   * Changes their own password. It needs the current one, so a browser left
+   * signed in is not enough to take the account. Their other devices are signed out.
+   */
+  changePassword: signedIn
+    .errors({ WRONG_PASSWORD: { status: 400, message: "That is not your current password." } })
+    .input(
+      z.object({
+        currentPassword: z.string().min(1).max(MAX_PASSWORD_LENGTH),
+        newPassword: PasswordSchema,
+      }),
+    )
+    .output(z.void()),
 };

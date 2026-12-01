@@ -11,10 +11,10 @@ Document Vault is a small, self-hosted web app where one household keeps all its
 | Role   | Who                                                                          | What they can do                                                                                                                                                                                |
 | ------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Person | Anyone or anything documents belong to: an adult, a child, the car, the flat | Nothing on their own. A person is a filter, never a permission.                                                                                                                                 |
-| Member | A person who can sign in                                                     | Upload, edit, delete, search, preview and download. Everything is shared; there are no private documents.                                                                                       |
+| Member | A person who can sign in                                                     | Upload, edit, delete, search, preview and download, and change their own password. Everything is shared; there are no private documents.                                                        |
 | Admin  | The first person, created on the setup screen of a fresh install             | Everything a member can do, plus managing the People list: adding people, letting them sign in or stopping it, setting new passwords, renaming and removing people. There is exactly one admin. |
 
-There is one list of people. Members sign in with an email and a password the admin gives them. There is no public sign-up and no email sending. One server is one household. Stopping someone's sign-in keeps them and their documents; a person is removed only once no documents belong to them.
+There is one list of people. Members sign in with an email and a password the admin gives them, and can change it in Settings once they know their current one; the admin sets a new one only for someone who forgot theirs. There is no public sign-up and no email sending. One server is one household. Stopping someone's sign-in keeps them and their documents; a person is removed only once no documents belong to them.
 
 ## Documents
 

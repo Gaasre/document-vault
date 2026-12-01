@@ -1,5 +1,7 @@
 import {
   type DocType,
+  MAX_PASSWORD_LENGTH,
+  type Member,
   MIN_PASSWORD_LENGTH,
   type PersonDetails,
   type SignInDetails,
@@ -30,10 +32,19 @@ import { useLibrarySearch } from "../../lib/library-search";
 import { loadPage } from "../../lib/page";
 import { SessionContext, signedInMember } from "../../lib/session";
 import { applyTheme, savedTheme, type Theme } from "../../lib/theme";
-import { createPeople, createSystemInfo, createTypes, type PeopleActions } from "./settings.data";
+import {
+  changeOwnPassword,
+  createPeople,
+  createSystemInfo,
+  createTypes,
+  type PeopleActions,
+} from "./settings.data";
 import styles from "./settings-page.module.css";
 
-/** Settings, over the library: the People list for the admin, the types, and how the app looks. */
+/**
+ * Settings, over the library: the People list for the admin, or a member's own
+ * account, then the types and how the app looks.
+ */
 export function SettingsPage() {
   const library = useLibrarySearch();
   const { session } = useContext(SessionContext);
@@ -43,11 +54,20 @@ export function SettingsPage() {
   return (
     <Screen backHref={library.href()} label="Settings" width="narrow">
       <h1 class={styles.title}>Settings</h1>
-      <Show when={me()?.role === "admin"}>
-        <Row title="People">
-          <People myId={me()?.id ?? ""} />
-        </Row>
-      </Show>
+      <Switch>
+        <Match when={me()?.role === "admin"}>
+          <Row title="People">
+            <People myId={me()?.id ?? ""} />
+          </Row>
+        </Match>
+        <Match when={me()}>
+          {(member) => (
+            <Row title="Account">
+              <Account member={member()} />
+            </Row>
+          )}
+        </Match>
+      </Switch>
       <Row title="Types">
         <Types />
       </Row>
@@ -70,11 +90,32 @@ function Row(props: { title: string; children: JSX.Element }) {
   );
 }
 
+/** A member's own line: changing their password and signing out. Renaming is the admin's. */
+function Account(props: { member: Member }) {
+  const [changing, setChanging] = createSignal(false);
+
+  return (
+    <>
+      <div class={styles.person}>
+        <span class={styles.who}>
+          <b dir="auto">{props.member.name}</b>
+          <small>{props.member.email}</small>
+        </span>
+        <Menu look="icon" label={`Options for ${props.member.name}`} trigger={<MoreIcon />}>
+          <MenuItem onSelect={() => setChanging(true)}>Change password</MenuItem>
+          <MenuItem onSelect={signOut}>Sign out</MenuItem>
+        </Menu>
+      </div>
+      <Show when={changing()}>
+        <ChangePasswordDialog onClose={() => setChanging(false)} />
+      </Show>
+    </>
+  );
+}
+
 /** Which dialog is open, and for whom. */
-type Open =
-  | { kind: "add" }
-  | { kind: "rename" | "password" | "sign-in" | "stop" | "remove"; person: PersonDetails }
-  | undefined;
+type PersonDialog = "rename" | "password" | "own-password" | "sign-in" | "stop" | "remove";
+type Open = { kind: "add" } | { kind: PersonDialog; person: PersonDetails } | undefined;
 
 function People(props: { myId: string }) {
   const { reload } = useContext(SessionContext);
@@ -116,10 +157,12 @@ function People(props: { myId: string }) {
             <Match when={open()?.kind === "password"}>
               <PasswordDialog
                 person={who}
-                isMe={who.id === props.myId}
                 onClose={close}
                 onSave={(password) => actions.setPassword(who.id, password)}
               />
+            </Match>
+            <Match when={open()?.kind === "own-password"}>
+              <ChangePasswordDialog onClose={close} />
             </Match>
             <Match when={open()?.kind === "sign-in"}>
               <SignInDialog
@@ -175,20 +218,19 @@ async function confirmed(change: () => Promise<unknown>, done: string) {
   showToast(done);
 }
 
-function PersonRow(props: { person: PersonDetails; isMe: boolean; onOpen: (open: Open) => void }) {
-  const open = (kind: "rename" | "password" | "sign-in" | "stop" | "remove") =>
-    props.onOpen({ kind, person: props.person });
-  const isAdmin = () => props.person.signIn?.role === "admin";
-
-  async function signOut() {
-    try {
-      await auth.signOut();
-    } catch {
-      showToast("Could not sign out. Try again.");
-      return;
-    }
-    loadPage("/sign-in");
+async function signOut() {
+  try {
+    await auth.signOut();
+  } catch {
+    showToast("Could not sign out. Try again.");
+    return;
   }
+  loadPage("/sign-in");
+}
+
+function PersonRow(props: { person: PersonDetails; isMe: boolean; onOpen: (open: Open) => void }) {
+  const open = (kind: PersonDialog) => props.onOpen({ kind, person: props.person });
+  const isAdmin = () => props.person.signIn?.role === "admin";
 
   return (
     <li class={styles.person}>
@@ -203,7 +245,7 @@ function PersonRow(props: { person: PersonDetails; isMe: boolean; onOpen: (open:
         <MenuItem onSelect={() => open("rename")}>Rename</MenuItem>
         <Switch>
           <Match when={props.isMe}>
-            <MenuItem onSelect={() => open("password")}>Change password</MenuItem>
+            <MenuItem onSelect={() => open("own-password")}>Change password</MenuItem>
             <MenuItem onSelect={signOut}>Sign out</MenuItem>
           </Match>
           <Match when={props.person.signIn}>
@@ -424,9 +466,9 @@ function RenameDialog(props: {
   );
 }
 
+/** The admin sets a new password for someone who forgot theirs. */
 function PasswordDialog(props: {
   person: PersonDetails;
-  isMe: boolean;
   onClose: () => void;
   onSave: (password: string) => Promise<unknown>;
 }) {
@@ -447,28 +489,77 @@ function PasswordDialog(props: {
     <Dialog
       open
       onOpenChange={(open) => !open && props.onClose()}
-      title={props.isMe ? "Change your password" : `New password for ${props.person.name}`}
-      description={
-        props.isMe
-          ? "Your other devices are signed out."
-          : `${props.person.name} is signed out everywhere and signs in again with it. The vault sends no email, so pass it on yourself.`
-      }
-      submitLabel={props.isMe ? "Change password" : "Set password"}
+      title={`New password for ${props.person.name}`}
+      description={`${props.person.name} is signed out everywhere and signs in again with it. The vault sends no email, so pass it on yourself.`}
+      submitLabel="Set password"
+      pending={form.pending()}
+      onSubmit={submit}
+    >
+      <FieldGroup surface="dialog" error={form.problem()?.message} attempt={form.attempt()}>
+        <NewPasswordField form={form} />
+      </FieldGroup>
+    </Dialog>
+  );
+}
+
+/** Anyone changes their own password, the admin included, once they give their current one. */
+function ChangePasswordDialog(props: { onClose: () => void }) {
+  const form = createDialogForm();
+
+  async function submit(element: HTMLFormElement) {
+    const data = new FormData(element);
+    const currentPassword = String(data.get("current-password") ?? "");
+    const newPassword = String(data.get("password") ?? "");
+    if (!currentPassword) return form.fail("current-password", "Enter your current password.");
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      return form.fail("password", `Use ${MIN_PASSWORD_LENGTH} characters or more.`);
+    }
+    const done = await form.run(() => changeOwnPassword({ currentPassword, newPassword }), {
+      WRONG_PASSWORD: "current-password",
+    });
+    if (done) {
+      showToast("Password changed");
+      props.onClose();
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && props.onClose()}
+      title="Change your password"
+      description="Your other devices are signed out."
+      submitLabel="Change password"
       pending={form.pending()}
       onSubmit={submit}
     >
       <FieldGroup surface="dialog" error={form.problem()?.message} attempt={form.attempt()}>
         <TextField
-          label={`New password, ${MIN_PASSWORD_LENGTH} characters or more`}
-          name="password"
+          label="Current password"
+          name="current-password"
           type="password"
-          autocomplete="new-password"
-          maxLength={128}
-          invalid={form.invalid("password")}
+          autocomplete="current-password"
+          maxLength={MAX_PASSWORD_LENGTH}
+          invalid={form.invalid("current-password")}
           onInput={form.clear}
         />
+        <NewPasswordField form={form} />
       </FieldGroup>
     </Dialog>
+  );
+}
+
+function NewPasswordField(props: { form: ReturnType<typeof createDialogForm> }) {
+  return (
+    <TextField
+      label={`New password, ${MIN_PASSWORD_LENGTH} characters or more`}
+      name="password"
+      type="password"
+      autocomplete="new-password"
+      maxLength={MAX_PASSWORD_LENGTH}
+      invalid={props.form.invalid("password")}
+      onInput={props.form.clear}
+    />
   );
 }
 

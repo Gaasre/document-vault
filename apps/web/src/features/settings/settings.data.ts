@@ -41,6 +41,14 @@ export function createPeople() {
 
 export type PeopleActions = Omit<ReturnType<typeof createPeople>, "people">;
 
+/** Changes the signed-in member's own password; the server checks the current one. */
+export const changeOwnPassword = action(function* (passwords: {
+  currentPassword: string;
+  newPassword: string;
+}) {
+  yield api.me.changePassword(passwords);
+});
+
 /** The types documents can have, how many documents have each, and the changes to them. */
 export function createTypes() {
   const types = createMemo(() => api.types.list());

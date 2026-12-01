@@ -1,0 +1,142 @@
+import { useNavigate } from "@solidjs/router";
+import { onSettled } from "solid-js";
+
+/**
+ * Every animated change of the page goes through here. It runs the update
+ * inside a View Transition, or simply runs it where the browser has none or the
+ * person asked for less motion. Nothing may depend on a transition having run.
+ *
+ * - "page": another screen opens or closes; the old one fades, the new one rises.
+ * - "document": a card's picture grows into its document's first page, or back.
+ * - none: the library rearranges its cards, which glide to their places.
+ *
+ * While it runs the root carries `data-view-transition`, which strips the
+ * cards' and the island's own names for screen changes.
+ */
+export function transition(update: () => unknown, kind?: "page" | "document"): Promise<void> {
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!document.startViewTransition || reduced) {
+    return Promise.resolve(update()).then(() => undefined);
+  }
+  const root = document.documentElement;
+  if (kind) root.dataset.viewTransition = kind;
+  const running = document.startViewTransition(async () => {
+    await update();
+  });
+  // A skipped or interrupted transition rejects these; the update still happened.
+  running.ready.catch(() => {});
+  return running.finished.then(
+    () => undefined,
+    () => undefined,
+  ).finally(() => {
+    if (root.dataset.viewTransition === kind) delete root.dataset.viewTransition;
+  });
+}
+
+/** Waits until a change the router started has landed on screen, or a few seconds at most. */
+function settled(): Promise<void> {
+  return new Promise((resolve) => {
+    const fallback = setTimeout(resolve, 3000);
+    try {
+      onSettled(() => {
+        clearTimeout(fallback);
+        resolve();
+      });
+    } catch {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }
+  });
+}
+
+/** Waits for the first page's picture to be drawable, so the card grows into a picture and not an empty box. */
+async function firstPageReady(): Promise<void> {
+  const page = document.querySelector<HTMLImageElement>("img[data-first-page]");
+  if (!page) return;
+  await Promise.race([page.decode().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 600))]);
+}
+
+const documentPath = /^\/documents\/([^/]+)$/;
+
+/** The picture of the library card of a document, if it is on the page. */
+function cardPicture(id: string): { card: HTMLElement; picture: HTMLElement } | undefined {
+  const card = document.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`);
+  const picture = card?.querySelector<HTMLElement>("img");
+  if (!card || !picture || card.getClientRects().length === 0) return undefined;
+  return { card, picture };
+}
+
+/**
+ * Moves to another path of the app with the right transition: a document
+ * grows out of its card and shrinks back into it, any other screen change
+ * fades. The library keeps its scroll position under the screens.
+ */
+export function useGo() {
+  const navigate = useNavigate();
+
+  return function go(to: string): Promise<void> {
+    const target = new URL(to, location.href);
+    const path = `${target.pathname}${target.search}${target.hash}`;
+    const from = location.pathname;
+    const arrive = async () => {
+      navigate(path, { scroll: false });
+      await settled();
+    };
+
+    if (target.pathname === from) return arrive();
+
+    const opening = documentPath.exec(target.pathname);
+    if (opening && from === "/") {
+      const found = cardPicture(decodeURIComponent(opening[1] ?? ""));
+      if (found) {
+        found.picture.style.viewTransitionName = "document-page";
+        return transition(async () => {
+          found.picture.style.viewTransitionName = "";
+          await arrive();
+          await firstPageReady();
+        }, "document");
+      }
+    }
+
+    const closing = documentPath.exec(from);
+    if (closing && target.pathname === "/") {
+      const found = cardPicture(decodeURIComponent(closing[1] ?? ""));
+      if (found) {
+        return transition(async () => {
+          await arrive();
+          found.picture.style.viewTransitionName = "document-page";
+        }, "document").finally(() => {
+          found.picture.style.viewTransitionName = "";
+          found.card.focus({ preventScroll: true });
+        });
+      }
+    }
+
+    return transition(arrive, "page");
+  };
+}
+
+/**
+ * Sends presses on the app's own links through `go`, ahead of the router, so
+ * they move with a transition and keep the library's scroll. Render it once,
+ * inside the router.
+ */
+export function TransitionLinks() {
+  const go = useGo();
+
+  onSettled(() => {
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = (event.target as Element | null)?.closest?.("a[href]");
+      if (!(link instanceof HTMLAnchorElement)) return;
+      if (link.target || link.hasAttribute("download") || link.origin !== location.origin) return;
+      if (link.pathname.startsWith("/api/")) return;
+      event.preventDefault();
+      void go(link.href);
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  });
+
+  return null;
+}

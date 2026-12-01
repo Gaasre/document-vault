@@ -15,9 +15,9 @@ export function signIn(email: string, password: string): Promise<SignInResult> {
 export function signInProblem(result: Exclude<SignInResult, { ok: true }>): string {
   switch (result.reason) {
     case "wrong-credentials":
-      return "The email or password is not right.";
+      return "That email and password do not match.";
     case "too-many-attempts":
-      return `Too many attempts. Try again in ${result.retryAfterSeconds} seconds.`;
+      return `Too many tries. Wait ${result.retryAfterSeconds} seconds and try again.`;
     case "failed":
       return "Could not sign in. Try again in a moment.";
   }

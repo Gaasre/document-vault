@@ -1,0 +1,42 @@
+@layer app {
+  /* The same two columns as a saved document, the details starting a little lower. */
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 640px) minmax(0, 360px);
+    align-items: start;
+    justify-content: space-between;
+    gap: 30px clamp(28px, 5vw, 72px);
+    padding-bottom: 120px;
+  }
+
+  .panel {
+    min-width: 0;
+    margin-top: var(--space-2);
+  }
+
+  .choice[data-unset] {
+    color: var(--color-text-subtle);
+    font-weight: var(--weight-regular);
+  }
+
+  [data-invalid] .choice[data-unset] {
+    color: var(--color-danger);
+  }
+
+  @media (max-width: 900px) {
+    .layout {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
+    }
+
+    .layout > * {
+      width: 100%;
+      max-width: 640px;
+      margin-inline: auto;
+    }
+
+    .panel {
+      margin-top: 0;
+    }
+  }
+}

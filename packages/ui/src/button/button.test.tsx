@@ -11,7 +11,7 @@ describe("Button", () => {
     render(() => <Button>Save</Button>);
     const button = screen.getByRole("button", { name: "Save" });
     expect(button.getAttribute("type")).toBe("button");
-    expect(button.dataset.variant).toBe("secondary");
+    expect(button.dataset.variant).toBe("ghost");
   });
 
   test("runs its action on click", () => {

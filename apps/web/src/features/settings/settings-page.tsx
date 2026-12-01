@@ -1,389 +1,540 @@
+import { MIN_PASSWORD_LENGTH, type PersonDetails, type SignInDetails } from "@document-vault/contract";
 import {
-  MAX_PASSWORD_LENGTH,
-  MIN_PASSWORD_LENGTH,
-  type PersonDetails,
-  type SignInDetails,
-} from "@document-vault/contract";
-import { Alert, Button, ConfirmButton, SwitchField, TextField } from "@document-vault/ui";
+  ConfirmDialog,
+  Dialog,
+  FieldGroup,
+  Menu,
+  MenuItem,
+  MenuSeparator,
+  MoreIcon,
+  PlusIcon,
+  Screen,
+  SegmentedControl,
+  SmallPlusIcon,
+  SwitchField,
+  showToast,
+  TextField,
+} from "@document-vault/ui";
 import { ORPCError } from "@orpc/client";
-import { createMemo, createSignal, For, Loading, Show, useContext } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createSignal, For, Match, Show, Switch, useContext } from "solid-js";
+import { auth } from "../../lib/api";
 import { errorMessage } from "../../lib/errors";
-import { createFormSubmit, text } from "../../lib/form";
+import { loadPage } from "../../lib/page";
 import { SessionContext, signedInMember } from "../../lib/session";
-import { createPeople, type PeopleActions } from "./settings.data";
+import { applyTheme, savedTheme, type Theme } from "../../lib/theme";
+import { createPeople, createSystemInfo, createTypes, type PeopleActions } from "./settings.data";
 import styles from "./settings-page.module.css";
 
-/** Settings, for the admin. Today it holds the People list. */
+/** Settings, over the library: the People list for the admin, the types, and how the app looks. */
 export function SettingsPage() {
   const { session } = useContext(SessionContext);
   const me = createMemo(() => signedInMember(session()));
+  const info = createSystemInfo();
 
   return (
-    <main class={styles.page}>
+    <Screen backHref="/" label="Settings" width="narrow">
       <h1 class={styles.title}>Settings</h1>
-      <Show when={me()?.role === "admin"} fallback={<p>Only the admin can change settings.</p>}>
-        <People myId={me()?.id ?? ""} />
+      <Show when={me()?.role === "admin"}>
+        <Row title="People">
+          <People myId={me()?.id ?? ""} />
+        </Row>
       </Show>
-    </main>
+      <Row title="Types">
+        <Types />
+      </Row>
+      <Row title="Appearance">
+        <Appearance />
+      </Row>
+      <p class={styles.footer}>
+        {info().name} {info().version}
+      </p>
+    </Screen>
   );
 }
+
+function Row(props: { title: string; children: JSX.Element }) {
+  return (
+    <section class={styles.row} aria-label={props.title}>
+      <h2 class={styles.rowTitle}>{props.title}</h2>
+      <div class={styles.rowContent}>{props.children}</div>
+    </section>
+  );
+}
+
+/** Which dialog is open, and for whom. */
+type Open =
+  | { kind: "add" }
+  | { kind: "rename" | "password" | "sign-in" | "stop" | "remove"; person: PersonDetails }
+  | undefined;
 
 function People(props: { myId: string }) {
   const { reload } = useContext(SessionContext);
   const { people, ...changes } = createPeople();
+  const [open, setOpen] = createSignal<Open>();
   const actions: PeopleActions = {
     ...changes,
-    // The header shows the admin's own name, so renaming themselves reloads it.
+    // The account menu shows the admin's own name, so renaming themselves reloads it.
     rename: async (id, name) => {
       await changes.rename(id, name);
       if (id === props.myId) await reload();
     },
   };
+  const close = () => setOpen(undefined);
+  const person = () => {
+    const now = open();
+    return now && now.kind !== "add" ? now.person : undefined;
+  };
 
   return (
-    <section class={styles.section} aria-labelledby="people-title">
-      <div class={styles.sectionHeading}>
-        <h2 id="people-title" class={styles.sectionTitle}>
-          People
-        </h2>
-        <p class={styles.muted}>
-          Documents belong to the people here. Some of them can also sign in, with an email and a password you
-          give them, and see every document.
-        </p>
-      </div>
-      <Loading fallback={<p class={styles.muted}>Loading people…</p>}>
-        <ul class={styles.list} aria-label="People">
-          <For each={people()} keyed={(person) => person.id}>
-            {(person) => <PersonRow person={person()} isMe={person().id === props.myId} actions={actions} />}
-          </For>
-        </ul>
-      </Loading>
-      <AddPersonForm onAdd={actions.add} />
-    </section>
+    <>
+      <ul class={styles.people} aria-label="People">
+        <For each={people()} keyed={(each) => each.id}>
+          {(each) => <PersonRow person={each()} isMe={each().id === props.myId} onOpen={setOpen} />}
+        </For>
+      </ul>
+      <button type="button" class={styles.quiet} onClick={() => setOpen({ kind: "add" })}>
+        <PlusIcon />
+        Add person
+      </button>
+
+      <AddPersonDialog open={open()?.kind === "add"} onClose={close} onAdd={actions.add} />
+      <Show when={person()} keyed>
+        {(who) => (
+          <Switch>
+            <Match when={open()?.kind === "rename"}>
+              <RenameDialog person={who} onClose={close} onRename={(name) => actions.rename(who.id, name)} />
+            </Match>
+            <Match when={open()?.kind === "password"}>
+              <PasswordDialog
+                person={who}
+                isMe={who.id === props.myId}
+                onClose={close}
+                onSave={(password) => actions.setPassword(who.id, password)}
+              />
+            </Match>
+            <Match when={open()?.kind === "sign-in"}>
+              <SignInDialog person={who} onClose={close} onAllow={(signIn) => actions.allowSignIn(who.id, signIn)} />
+            </Match>
+            <Match when={open()?.kind === "stop"}>
+              <ConfirmDialog
+                open
+                onOpenChange={(next) => !next && close()}
+                title={`Stop ${who.name} signing in?`}
+                description={`${who.name} stays in the vault, with every document.`}
+                cancelLabel="Keep"
+                confirmLabel="Stop sign-in"
+                pendingLabel="Stopping"
+                onConfirm={() => confirmed(() => actions.stopSignIn(who.id), `${who.name} can no longer sign in`)}
+              />
+            </Match>
+            <Match when={open()?.kind === "remove"}>
+              <ConfirmDialog
+                open
+                onOpenChange={(next) => !next && close()}
+                title={`Remove ${who.name}?`}
+                description={
+                  who.signIn
+                    ? `${who.name} can no longer sign in. Only someone without documents can be removed.`
+                    : "Only someone without documents can be removed."
+                }
+                cancelLabel="Keep"
+                confirmLabel="Remove"
+                pendingLabel="Removing"
+                onConfirm={() => confirmed(() => actions.remove(who.id), `${who.name} was removed`)}
+              />
+            </Match>
+          </Switch>
+        )}
+      </Show>
+    </>
   );
 }
 
-type Panel = "rename" | "password" | "sign-in";
+/** Runs a change asked for in a question; its message shows there if it fails. */
+async function confirmed(change: () => Promise<unknown>, done: string) {
+  try {
+    await change();
+  } catch (error) {
+    throw new Error(errorMessage(error));
+  }
+  showToast(done);
+}
 
-function PersonRow(props: { person: PersonDetails; isMe: boolean; actions: PeopleActions }) {
-  const [panel, setPanel] = createSignal<Panel>();
-  const [done, setDone] = createSignal<string>();
-  const name = () => props.person.name;
+function PersonRow(props: { person: PersonDetails; isMe: boolean; onOpen: (open: Open) => void }) {
+  const open = (kind: "rename" | "password" | "sign-in" | "stop" | "remove") => props.onOpen({ kind, person: props.person });
   const isAdmin = () => props.person.signIn?.role === "admin";
 
-  function toggle(next: Panel) {
-    setDone(undefined);
-    setPanel((open) => (open === next ? undefined : next));
-  }
-
-  function finish(message?: string) {
-    setPanel(undefined);
-    setDone(message);
-  }
-
-  /** Runs a change from a question dialog, which shows the message if it fails. */
-  async function confirmed(change: () => Promise<unknown>) {
+  async function signOut() {
     try {
-      await change();
-    } catch (error) {
-      throw new Error(errorMessage(error));
+      await auth.signOut();
+    } catch {
+      showToast("Could not sign out. Try again.");
+      return;
     }
+    loadPage("/sign-in");
   }
 
   return (
     <li class={styles.person}>
-      <div class={styles.personLine}>
-        <div class={styles.who}>
-          <span class={styles.name}>
-            {name()}
-            <Show when={isAdmin()}>
-              <span class={styles.badge}>Admin</span>
+      <span class={styles.who}>
+        <b dir="auto">{props.person.name}</b>
+        <Show when={props.person.signIn}>{(signIn) => <small>{signIn().email}</small>}</Show>
+      </span>
+      <Show when={isAdmin()}>
+        <span class={styles.role}>Admin</span>
+      </Show>
+      <Menu look="icon" label={`Options for ${props.person.name}`} trigger={<MoreIcon />}>
+        <MenuItem onSelect={() => open("rename")}>Rename</MenuItem>
+        <Switch>
+          <Match when={props.isMe}>
+            <MenuItem onSelect={() => open("password")}>Change password</MenuItem>
+            <MenuItem onSelect={signOut}>Sign out</MenuItem>
+          </Match>
+          <Match when={props.person.signIn}>
+            <MenuItem onSelect={() => open("password")}>Set a new password</MenuItem>
+            <Show when={!isAdmin()}>
+              <MenuSeparator />
+              <MenuItem destructive onSelect={() => open("stop")}>
+                Stop sign-in…
+              </MenuItem>
+              <MenuItem destructive onSelect={() => open("remove")}>
+                Remove…
+              </MenuItem>
             </Show>
-          </span>
-          <span class={styles.muted}>{props.person.signIn?.email ?? "Cannot sign in"}</span>
-        </div>
-        <div class={styles.actions}>
-          <Button aria-label={`Rename ${name()}`} onClick={() => toggle("rename")}>
-            Rename
-          </Button>
-          <Show
-            when={props.person.signIn}
-            fallback={
-              <Button aria-label={`Let ${name()} sign in`} onClick={() => toggle("sign-in")}>
-                Let sign in
-              </Button>
-            }
-          >
-            <Button aria-label={`Set a new password for ${name()}`} onClick={() => toggle("password")}>
-              Set password
-            </Button>
-          </Show>
-          <Show when={!isAdmin()}>
-            <Show when={props.person.signIn}>
-              <ConfirmButton
-                aria-label={`Stop ${name()} signing in`}
-                title={`Stop ${name()} signing in?`}
-                description={`${name()} is signed out everywhere, and stays in the vault with every document.`}
-                confirmLabel="Stop sign-in"
-                pendingLabel="Stopping"
-                onConfirm={() => confirmed(() => props.actions.stopSignIn(props.person.id))}
-              >
-                Stop sign-in
-              </ConfirmButton>
-            </Show>
-            <ConfirmButton
-              aria-label={`Remove ${name()}`}
-              title={`Remove ${name()}?`}
-              description="Only someone without documents can be removed. If they can sign in, that ends too."
-              confirmLabel="Remove"
-              pendingLabel="Removing"
-              onConfirm={() => confirmed(() => props.actions.remove(props.person.id))}
-            >
-              Remove
-            </ConfirmButton>
-          </Show>
-        </div>
-      </div>
-      <Show when={panel() === "rename"}>
-        <RenameForm
-          name={name()}
-          onRename={(next) => props.actions.rename(props.person.id, next)}
-          onDone={() => finish()}
-          onCancel={() => setPanel(undefined)}
-        />
-      </Show>
-      <Show when={panel() === "password"}>
-        <PasswordForm
-          name={name()}
-          isMe={props.isMe}
-          onSave={(password) => props.actions.setPassword(props.person.id, password)}
-          onDone={() => finish(`Password changed for ${name()}.`)}
-          onCancel={() => setPanel(undefined)}
-        />
-      </Show>
-      <Show when={panel() === "sign-in"}>
-        <SignInForm
-          name={name()}
-          onAllow={(signIn) => props.actions.allowSignIn(props.person.id, signIn)}
-          onDone={() => finish(`${name()} can now sign in.`)}
-          onCancel={() => setPanel(undefined)}
-        />
-      </Show>
-      <Show when={done()}>{(message) => <Alert tone="success">{message()}</Alert>}</Show>
+          </Match>
+          <Match when={!props.person.signIn}>
+            <MenuItem onSelect={() => open("sign-in")}>Let them sign in…</MenuItem>
+            <MenuSeparator />
+            <MenuItem destructive onSelect={() => open("remove")}>
+              Remove…
+            </MenuItem>
+          </Match>
+        </Switch>
+      </Menu>
     </li>
   );
 }
 
-function RenameForm(props: {
-  name: string;
-  onRename: (name: string) => Promise<unknown>;
-  onDone: () => void;
-  onCancel: () => void;
-}) {
-  const [nameTaken, setNameTaken] = createSignal<string>();
-  const submit = createFormSubmit(async (data) => {
+/**
+ * The state of a dialog's fields: what is wrong and with which field, how
+ * many tries failed (each shakes the group), and whether it is saving.
+ */
+function createDialogForm() {
+  const [problem, setProblem] = createSignal<{ field: string; message: string }>();
+  const [attempt, setAttempt] = createSignal(0);
+  const [pending, setPending] = createSignal(false);
+
+  function fail(field: string, message: string) {
+    setProblem({ field, message });
+    setAttempt((count) => count + 1);
+  }
+
+  /** Runs a save, turning the server's known answers into a line under the right field. */
+  async function run(save: () => Promise<unknown>, fields: Record<string, string>): Promise<boolean> {
+    setPending(true);
     try {
-      await props.onRename(text(data, "name"));
+      await save();
+      setProblem(undefined);
+      return true;
     } catch (error) {
-      if (codeOf(error) !== "CONFLICT") throw error;
-      setNameTaken(errorMessage(error));
-      return;
+      const code = error instanceof ORPCError ? error.code : "";
+      fail(fields[code] ?? "", errorMessage(error));
+      return false;
+    } finally {
+      setPending(false);
     }
-    props.onDone();
-  });
+  }
 
-  return (
-    <form class={styles.panel} onSubmit={submit.onSubmit} aria-label={`Rename ${props.name}`}>
-      <NameField value={props.name} error={nameTaken()} onInput={() => setNameTaken(undefined)} />
-      <FormEnd
-        error={submit.error()}
-        pending={submit.pending()}
-        label="Save name"
-        onCancel={props.onCancel}
-      />
-    </form>
-  );
+  return {
+    problem,
+    attempt,
+    pending,
+    fail,
+    run,
+    invalid: (field: string) => problem()?.field === field,
+    clear: () => setProblem(undefined),
+  };
 }
 
-function PasswordForm(props: {
-  name: string;
-  isMe: boolean;
-  onSave: (password: string) => Promise<unknown>;
-  onDone: () => void;
-  onCancel: () => void;
-}) {
-  const submit = createFormSubmit(async (data) => {
-    await props.onSave(text(data, "password"));
-    props.onDone();
-  });
+const EMAIL = /^\S+@\S+\.\S+$/;
 
-  return (
-    <form class={styles.panel} onSubmit={submit.onSubmit}>
-      <TextField
-        label={`New password for ${props.name}`}
-        name="password"
-        type="password"
-        autocomplete="new-password"
-        required
-        minLength={MIN_PASSWORD_LENGTH}
-        maxLength={MAX_PASSWORD_LENGTH}
-        description={
-          props.isMe
-            ? "Your other devices are signed out."
-            : "They are signed out everywhere and sign in again with this password."
-        }
-      />
-      <FormEnd
-        error={submit.error()}
-        pending={submit.pending()}
-        label="Save password"
-        onCancel={props.onCancel}
-      />
-    </form>
-  );
+/** Checks sign-in details as the form is submitted, and says what is wrong with the first bad one. */
+function checkSignIn(data: FormData, form: ReturnType<typeof createDialogForm>): SignInDetails | undefined {
+  const email = String(data.get("email") ?? "").trim();
+  const password = String(data.get("password") ?? "");
+  if (!email) form.fail("email", "Enter an email.");
+  else if (!EMAIL.test(email)) form.fail("email", "That does not look like an email address.");
+  else if (password.length < MIN_PASSWORD_LENGTH) form.fail("password", `Use ${MIN_PASSWORD_LENGTH} characters or more.`);
+  else return { email, password };
+  return undefined;
 }
 
-function SignInForm(props: {
-  name: string;
-  onAllow: (signIn: SignInDetails) => Promise<unknown>;
-  onDone: () => void;
-  onCancel: () => void;
-}) {
-  const [emailTaken, setEmailTaken] = createSignal<string>();
-  const submit = createFormSubmit(async (data) => {
-    try {
-      await props.onAllow(signInOf(data));
-    } catch (error) {
-      if (codeOf(error) !== "EMAIL_TAKEN") throw error;
-      setEmailTaken(errorMessage(error));
-      return;
-    }
-    props.onDone();
-  });
-
-  return (
-    <form class={styles.panel} onSubmit={submit.onSubmit} aria-label={`Let ${props.name} sign in`}>
-      <SignInFields emailError={emailTaken()} onEmailInput={() => setEmailTaken(undefined)} />
-      <FormEnd
-        error={submit.error()}
-        pending={submit.pending()}
-        label="Allow sign-in"
-        onCancel={props.onCancel}
-      />
-    </form>
-  );
-}
-
-function AddPersonForm(props: {
+function AddPersonDialog(props: {
+  open: boolean;
+  onClose: () => void;
   onAdd: (input: { name: string; signIn?: SignInDetails }) => Promise<unknown>;
 }) {
+  const form = createDialogForm();
   const [canSignIn, setCanSignIn] = createSignal(false);
-  const [nameTaken, setNameTaken] = createSignal<string>();
-  const [emailTaken, setEmailTaken] = createSignal<string>();
-  const [added, setAdded] = createSignal<string>();
-  const submit = createFormSubmit(async (data, form) => {
-    setAdded(undefined);
-    const name = text(data, "name").trim();
-    try {
-      await props.onAdd(canSignIn() ? { name, signIn: signInOf(data) } : { name });
-    } catch (error) {
-      if (codeOf(error) === "CONFLICT") setNameTaken(errorMessage(error));
-      else if (codeOf(error) === "EMAIL_TAKEN") setEmailTaken(errorMessage(error));
-      else throw error;
-      return;
-    }
-    form.reset();
-    setAdded(canSignIn() ? `${name} can now sign in.` : `${name} is now in the vault.`);
+
+  async function submit(element: HTMLFormElement) {
+    const data = new FormData(element);
+    const name = String(data.get("name") ?? "").trim();
+    if (!name) return form.fail("name", "Enter a name.");
+    const signIn = canSignIn() ? checkSignIn(data, form) : undefined;
+    if (canSignIn() && !signIn) return;
+    const done = await form.run(() => props.onAdd(signIn ? { name, signIn } : { name }), {
+      CONFLICT: "name",
+      EMAIL_TAKEN: "email",
+    });
+    if (!done) return;
+    showToast(signIn ? `${name} can now sign in` : `${name} was added`);
     setCanSignIn(false);
-  });
+    props.onClose();
+  }
 
   return (
-    <form class={styles.addForm} onSubmit={submit.onSubmit} aria-labelledby="add-person-title">
-      <h3 id="add-person-title" class={styles.formTitle}>
-        Add a person
-      </h3>
-      <NameField error={nameTaken()} onInput={() => setNameTaken(undefined)} />
+    <Dialog
+      open={props.open}
+      onOpenChange={(open) => {
+        if (open) return;
+        form.clear();
+        setCanSignIn(false);
+        props.onClose();
+      }}
+      title="Add a person"
+      description="Documents belong to the people here: someone in the household, the car, the flat."
+      submitLabel="Add"
+      pending={form.pending()}
+      onSubmit={submit}
+    >
+      <FieldGroup surface="dialog" error={form.problem()?.field === "name" ? form.problem()?.message : undefined} attempt={form.attempt()}>
+        <TextField label="Name" name="name" maxLength={60} invalid={form.invalid("name")} onInput={form.clear} />
+      </FieldGroup>
       <SwitchField label="Can sign in" checked={canSignIn()} onChange={setCanSignIn} />
       <Show when={canSignIn()}>
-        <SignInFields emailError={emailTaken()} onEmailInput={() => setEmailTaken(undefined)} />
+        <div class={styles.reveal}>
+          <SignInFields form={form} />
+        </div>
       </Show>
-      <Show when={submit.error()}>{(message) => <Alert>{message()}</Alert>}</Show>
-      <Show when={added()}>{(message) => <Alert tone="success">{message()}</Alert>}</Show>
-      <div class={styles.actions}>
-        <Button type="submit" variant="primary" pending={submit.pending()} pendingLabel="Adding">
-          Add person
-        </Button>
-      </div>
-    </form>
+      <Show when={form.problem() && form.problem()?.field === ""}>
+        <p class={styles.problem} role="alert">
+          {form.problem()?.message}
+        </p>
+      </Show>
+    </Dialog>
   );
 }
 
-function NameField(props: { value?: string; error: string | undefined; onInput: () => void }) {
+function SignInFields(props: { form: ReturnType<typeof createDialogForm> }) {
+  const message = () => {
+    const problem = props.form.problem();
+    return problem && (problem.field === "email" || problem.field === "password") ? problem.message : undefined;
+  };
   return (
-    <TextField
-      label="Name"
-      name="name"
-      autocomplete="off"
-      required
-      maxLength={60}
-      value={props.value}
-      error={props.error}
-      onInput={props.onInput}
-    />
-  );
-}
-
-function SignInFields(props: { emailError: string | undefined; onEmailInput: () => void }) {
-  return (
-    <>
+    <FieldGroup surface="dialog" error={message()} attempt={props.form.attempt()}>
       <TextField
         label="Email"
         name="email"
         type="email"
         autocomplete="off"
-        required
         maxLength={254}
-        error={props.emailError}
-        onInput={props.onEmailInput}
+        invalid={props.form.invalid("email")}
+        onInput={props.form.clear}
       />
       <TextField
-        label="Password"
+        label={`Password, ${MIN_PASSWORD_LENGTH} characters or more`}
         name="password"
         type="password"
         autocomplete="new-password"
-        required
-        minLength={MIN_PASSWORD_LENGTH}
-        maxLength={MAX_PASSWORD_LENGTH}
-        description={`At least ${MIN_PASSWORD_LENGTH} characters. Give it to them in person; the vault sends no email.`}
+        maxLength={128}
+        invalid={props.form.invalid("password")}
+        onInput={props.form.clear}
       />
-    </>
+    </FieldGroup>
   );
 }
 
-/** The error line and buttons at the end of a form that opens inside a row. */
-function FormEnd(props: {
-  error: string | undefined;
-  pending: boolean;
-  label: string;
-  onCancel: () => void;
+function RenameDialog(props: { person: PersonDetails; onClose: () => void; onRename: (name: string) => Promise<unknown> }) {
+  const form = createDialogForm();
+
+  async function submit(element: HTMLFormElement) {
+    const name = String(new FormData(element).get("name") ?? "").trim();
+    if (!name) return form.fail("name", "Enter a name.");
+    if (name === props.person.name) return props.onClose();
+    if (await form.run(() => props.onRename(name), { CONFLICT: "name" })) {
+      showToast("Saved");
+      props.onClose();
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && props.onClose()}
+      title={`Rename ${props.person.name}`}
+      submitLabel="Save"
+      pending={form.pending()}
+      onSubmit={submit}
+    >
+      <FieldGroup surface="dialog" error={form.problem()?.message} attempt={form.attempt()}>
+        <TextField
+          label="Name"
+          name="name"
+          maxLength={60}
+          value={props.person.name}
+          invalid={form.invalid("name")}
+          onInput={form.clear}
+        />
+      </FieldGroup>
+    </Dialog>
+  );
+}
+
+function PasswordDialog(props: {
+  person: PersonDetails;
+  isMe: boolean;
+  onClose: () => void;
+  onSave: (password: string) => Promise<unknown>;
 }) {
+  const form = createDialogForm();
+
+  async function submit(element: HTMLFormElement) {
+    const password = String(new FormData(element).get("password") ?? "");
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      return form.fail("password", `Use ${MIN_PASSWORD_LENGTH} characters or more.`);
+    }
+    if (await form.run(() => props.onSave(password), {})) {
+      showToast("Password changed");
+      props.onClose();
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && props.onClose()}
+      title={props.isMe ? "Change your password" : `New password for ${props.person.name}`}
+      description={
+        props.isMe
+          ? "Your other devices are signed out."
+          : `${props.person.name} is signed out everywhere and signs in again with it. The vault sends no email, so pass it on yourself.`
+      }
+      submitLabel={props.isMe ? "Change password" : "Set password"}
+      pending={form.pending()}
+      onSubmit={submit}
+    >
+      <FieldGroup surface="dialog" error={form.problem()?.message} attempt={form.attempt()}>
+        <TextField
+          label={`New password, ${MIN_PASSWORD_LENGTH} characters or more`}
+          name="password"
+          type="password"
+          autocomplete="new-password"
+          maxLength={128}
+          invalid={form.invalid("password")}
+          onInput={form.clear}
+        />
+      </FieldGroup>
+    </Dialog>
+  );
+}
+
+function SignInDialog(props: {
+  person: PersonDetails;
+  onClose: () => void;
+  onAllow: (signIn: SignInDetails) => Promise<unknown>;
+}) {
+  const form = createDialogForm();
+
+  async function submit(element: HTMLFormElement) {
+    const signIn = checkSignIn(new FormData(element), form);
+    if (!signIn) return;
+    if (await form.run(() => props.onAllow(signIn), { EMAIL_TAKEN: "email" })) {
+      showToast(`${props.person.name} can now sign in`);
+      props.onClose();
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && props.onClose()}
+      title={`Let ${props.person.name} sign in?`}
+      description={`${props.person.name} will see every document. The vault sends no email, so pass the password on yourself.`}
+      submitLabel="Allow"
+      pending={form.pending()}
+      onSubmit={submit}
+    >
+      <SignInFields form={form} />
+    </Dialog>
+  );
+}
+
+function Types() {
+  const { types, add } = createTypes();
+  const [open, setOpen] = createSignal(false);
+  const form = createDialogForm();
+
+  async function submit(element: HTMLFormElement) {
+    const name = String(new FormData(element).get("name") ?? "").trim();
+    if (!name) return form.fail("name", "Type a name first.");
+    if (await form.run(() => add(name), { CONFLICT: "name" })) {
+      showToast(`${name} was added`);
+      setOpen(false);
+    }
+  }
+
   return (
     <>
-      <Show when={props.error}>{(message) => <Alert>{message()}</Alert>}</Show>
-      <div class={styles.actions}>
-        <Button type="submit" variant="primary" pending={props.pending} pendingLabel="Saving">
-          {props.label}
-        </Button>
-        <Button onClick={props.onCancel}>Cancel</Button>
-      </div>
+      <ul class={styles.chips} aria-label="Types">
+        <For each={types()}>
+          {(type) => (
+            <li class={styles.chip} dir="auto">
+              {type.name}
+            </li>
+          )}
+        </For>
+        <li>
+          <button type="button" class={styles.newChip} aria-label="New type" onClick={() => setOpen(true)}>
+            <SmallPlusIcon />
+          </button>
+        </li>
+      </ul>
+      <Dialog
+        open={open()}
+        onOpenChange={(next) => {
+          if (!next) form.clear();
+          setOpen(next);
+        }}
+        title="New type"
+        submitLabel="Add type"
+        pending={form.pending()}
+        onSubmit={submit}
+      >
+        <FieldGroup surface="dialog" error={form.problem()?.message} attempt={form.attempt()}>
+          <TextField label="Type" name="name" maxLength={40} invalid={form.invalid("name")} onInput={form.clear} />
+        </FieldGroup>
+      </Dialog>
     </>
   );
 }
 
-function signInOf(data: FormData): SignInDetails {
-  return { email: text(data, "email"), password: text(data, "password") };
-}
-
-function codeOf(error: unknown): string | undefined {
-  return error instanceof ORPCError ? error.code : undefined;
+function Appearance() {
+  const [theme, setTheme] = createSignal<Theme>(savedTheme());
+  return (
+    <SegmentedControl
+      label="Appearance"
+      options={[
+        { value: "system", label: "System" },
+        { value: "light", label: "Light" },
+        { value: "dark", label: "Dark" },
+      ]}
+      value={theme()}
+      onChange={(next) => {
+        setTheme(next);
+        applyTheme(next);
+      }}
+    />
+  );
 }

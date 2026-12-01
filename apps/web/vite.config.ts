@@ -1,8 +1,11 @@
 import solid from "@solidjs/vite-plugin";
 import { defineConfig } from "vitest/config";
 
-/** Where `bun run dev` starts the API server; Vite forwards API calls to it. */
-const apiServer = "http://localhost:8080";
+/**
+ * Where `bun run dev` starts the API server; Vite forwards API calls to it. The
+ * browser's host is kept, so sign-in sees the same origin the page has.
+ */
+const apiServer = { target: "http://localhost:8080", changeOrigin: false };
 
 export default defineConfig({
   plugins: [solid()],

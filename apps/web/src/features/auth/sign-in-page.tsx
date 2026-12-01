@@ -1,11 +1,11 @@
-import { Alert, Button, TextField } from "@document-vault/ui";
+import { TextField } from "@document-vault/ui";
 import { useSearchParams } from "@solidjs/router";
-import { Match, Show, Switch, useContext } from "solid-js";
-import { createFormSubmit, text } from "../../lib/form";
+import { Match, Switch, useContext } from "solid-js";
+import { text } from "../../lib/form";
 import { Redirect, safeNextPath } from "../../lib/redirect";
 import { SessionContext } from "../../lib/session";
 import { signIn, signInProblem } from "./auth.data";
-import styles from "./auth-page.module.css";
+import { AuthLayout, createAuthForm } from "./auth-layout";
 
 /** Email and password. Once signed in, the person returns to the page they asked for. */
 export function SignInPage() {
@@ -26,32 +26,44 @@ export function SignInPage() {
 
 function SignInForm() {
   const { reload } = useContext(SessionContext);
-  const submit = createFormSubmit(async (data) => {
-    const result = await signIn(text(data, "email"), text(data, "password"));
-    if (!result.ok) return signInProblem(result);
-    await reload();
+  const form = createAuthForm({
+    check: (data) => {
+      if (!text(data, "email").trim()) return { field: "email", message: "Enter the email of your account." };
+      if (!text(data, "password")) return { field: "password", message: "Enter your password." };
+      return undefined;
+    },
+    send: async (data) => {
+      const result = await signIn(text(data, "email").trim(), text(data, "password"));
+      if (!result.ok) return signInProblem(result);
+      await reload();
+      return undefined;
+    },
   });
 
   return (
-    <main class={styles.page}>
-      <div class={styles.card}>
-        <h1 class={styles.title}>Sign in</h1>
-        <form class={styles.form} onSubmit={submit.onSubmit}>
-          <TextField label="Email" name="email" type="email" autocomplete="email" required />
-          <TextField
-            label="Password"
-            name="password"
-            type="password"
-            autocomplete="current-password"
-            required
-          />
-          <Show when={submit.error()}>{(message) => <Alert>{message()}</Alert>}</Show>
-          <Button type="submit" variant="primary" pending={submit.pending()} pendingLabel="Signing in">
-            Sign in
-          </Button>
-        </form>
-        <p class={styles.hint}>Forgot your password? Ask the household's admin to set a new one.</p>
-      </div>
-    </main>
+    <AuthLayout
+      title="Sign in"
+      form={form}
+      submitLabel="Sign in"
+      pendingLabel="Signing in"
+      note="Forgot it? The admin can set a new one."
+    >
+      <TextField
+        label="Email"
+        name="email"
+        type="email"
+        autocomplete="email"
+        invalid={form.invalid("email")}
+        onInput={form.clear}
+      />
+      <TextField
+        label="Password"
+        name="password"
+        type="password"
+        autocomplete="current-password"
+        invalid={form.invalid("password")}
+        onInput={form.clear}
+      />
+    </AuthLayout>
   );
 }

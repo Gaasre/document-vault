@@ -21,12 +21,30 @@ canvas {
   max-width: 100%;
 }
 
+svg {
+  flex: none;
+}
+
 input,
 button,
 textarea,
 select {
   font: inherit;
   color: inherit;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
 }
 
 /* Keep elements ui-sdk closes hidden, even before its own CSS has loaded. */

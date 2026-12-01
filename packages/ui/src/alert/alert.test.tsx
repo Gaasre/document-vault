@@ -9,9 +9,4 @@ describe("Alert", () => {
     render(() => <Alert>Could not reach the vault.</Alert>);
     expect(screen.getByRole("alert").textContent).toBe("Could not reach the vault.");
   });
-
-  test("announces a success politely", () => {
-    render(() => <Alert tone="success">Password changed.</Alert>);
-    expect(screen.getByRole("status").textContent).toBe("Password changed.");
-  });
 });

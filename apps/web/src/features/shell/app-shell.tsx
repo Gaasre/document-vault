@@ -1,17 +1,29 @@
 import type { Member } from "@document-vault/contract";
-import { Alert, Button } from "@document-vault/ui";
+import {
+  AddIcon,
+  Menu,
+  MenuHeading,
+  Hero,
+  MenuItem,
+  Screen,
+  showToast,
+  TopBar,
+  VaultMark,
+} from "@document-vault/ui";
 import { useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, Match, Show, Switch, useContext } from "solid-js";
+import { createMemo, createSignal, Match, onSettled, Switch, useContext } from "solid-js";
 import { auth } from "../../lib/api";
 import { loadPage } from "../../lib/page";
 import { Redirect } from "../../lib/redirect";
 import { SessionContext, signedInMember } from "../../lib/session";
+import { useGo } from "../../lib/view-transition";
 import styles from "./app-shell.module.css";
 
 /**
- * The frame around every page behind sign-in. Someone who is not signed in is
- * sent to sign in, and comes back here afterwards.
+ * The frame around every page behind sign-in: the floating island over the
+ * library. Someone who is not signed in is sent to sign in, and comes back
+ * here afterwards.
  */
 export function AppShell(props: { children?: JSX.Element }) {
   const { session } = useContext(SessionContext);
@@ -30,20 +42,37 @@ export function AppShell(props: { children?: JSX.Element }) {
       <Match when={session().status === "signed-out"}>
         <Redirect to={signInPath()} />
       </Match>
-      <Match when={member()}>{(signedIn) => <Frame member={signedIn()}>{props.children}</Frame>}</Match>
+      <Match when={member()}>
+        {(signedIn) => (
+          <>
+            <div inert={location.pathname !== "/"}>
+              <Island member={signedIn()} />
+            </div>
+            {props.children}
+          </>
+        )}
+      </Match>
     </Switch>
   );
 }
 
-function Frame(props: { member: Member; children?: JSX.Element }) {
-  const [signOutFailed, setSignOutFailed] = createSignal(false);
+/** One glass capsule at the top: home, the search, adding a document and the account. */
+function Island(props: { member: Member }) {
+  const go = useGo();
+  const [scrolled, setScrolled] = createSignal(false);
+
+  onSettled(() => {
+    const onScroll = () => setScrolled(scrollY > 6);
+    addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => removeEventListener("scroll", onScroll);
+  });
 
   async function signOut() {
-    setSignOutFailed(false);
     try {
       await auth.signOut();
     } catch {
-      setSignOutFailed(true);
+      showToast("Could not sign out. Try again.");
       return;
     }
     // A fresh page load leaves nothing of this session in memory.
@@ -51,43 +80,41 @@ function Frame(props: { member: Member; children?: JSX.Element }) {
   }
 
   return (
-    <div class={styles.shell}>
-      <header class={styles.header}>
-        <a class={styles.brand} href="/">
-          Document Vault
+    <TopBar scrolled={scrolled()}>
+      <div class={styles.island} data-island="" data-search-island="" data-scrolled={scrolled() ? "" : undefined}>
+        <a
+          class={styles.home}
+          href="/"
+          aria-label="Vault, all documents"
+          onClick={() => scrollTo({ top: 0, behavior: "smooth" })}
+        >
+          <VaultMark on="glass" />
+          <span class={styles.word}>Vault</span>
         </a>
-        <nav class={styles.nav} aria-label="Main">
-          <Show when={props.member.role === "admin"}>
-            <a class={styles.link} href="/settings">
-              Settings
-            </a>
-          </Show>
-          <span class={styles.member}>{props.member.name}</span>
-          <Button onClick={signOut} pendingLabel="Signing out">
-            Sign out
-          </Button>
-        </nav>
-      </header>
-      <Show when={signOutFailed()}>
-        <div class={styles.notice}>
-          <Alert>Could not sign out. Check your connection and try again.</Alert>
-        </div>
-      </Show>
-      {props.children}
-    </div>
+        <div class={styles.search} id="island-search" />
+        <a class={styles.add} href="/new" aria-label="Add document">
+          <AddIcon />
+          <span class={styles.addLabel}>Add document</span>
+        </a>
+        <Menu look="avatar" label={`Account of ${props.member.name}`} trigger={initial(props.member.name)}>
+          <MenuHeading title={props.member.name} detail={props.member.email} />
+          <MenuItem onSelect={() => go("/settings")}>Settings</MenuItem>
+          <MenuItem onSelect={signOut}>Sign out</MenuItem>
+        </Menu>
+      </div>
+    </TopBar>
   );
+}
+
+function initial(name: string): string {
+  return [...name.trim()][0]?.toLocaleUpperCase() ?? "?";
 }
 
 /** Any path the vault does not know, for someone signed in. */
 export function NotFoundPage() {
   return (
-    <main class={styles.notFound}>
-      <h1>Page not found</h1>
-      <p>
-        <a class={styles.link} href="/">
-          Back to the library
-        </a>
-      </p>
-    </main>
+    <Screen backHref="/" label="Page not found" width="narrow">
+      <Hero title="Page not found" line="This address is not part of the vault." />
+    </Screen>
   );
 }

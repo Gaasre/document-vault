@@ -45,6 +45,17 @@ test("the admin adds a person who signs in, then stops their sign-in and removes
   await signIn(memberPage, member.email, "a brand new passphrase");
   await expect(memberPage.getByRole("button", { name: `Account of ${member.name}` })).toBeVisible();
 
+  // The member changes it to one of their own, which needs the current one.
+  await memberPage.getByRole("button", { name: `Account of ${member.name}` }).click();
+  await memberPage.getByRole("menuitem", { name: "Settings" }).click();
+  await memberPage.getByRole("button", { name: `Options for ${member.name}` }).click();
+  await memberPage.getByRole("menuitem", { name: "Change password" }).click();
+  const change = memberPage.getByRole("dialog", { name: "Change your password" });
+  await change.getByLabel("Current password").fill("a brand new passphrase");
+  await change.getByLabel(/^New password/).fill("a passphrase of their own");
+  await change.getByRole("button", { name: "Change password" }).click();
+  await expect(memberPage.getByRole("region", { name: "Notifications" })).toContainText("Password changed");
+
   await options.click();
   await page.getByRole("menuitem", { name: "Stop sign-in…" }).click();
   const stop = page.getByRole("alertdialog", { name: `Stop ${member.name} signing in?` });

@@ -364,6 +364,14 @@ const fakeApi = {
       await reachable();
       return toMember(signedIn());
     },
+    changePassword: async (input: { currentPassword: string; newPassword: string }) => {
+      await reachable();
+      const { signIn } = signedIn();
+      if (signIn?.password !== input.currentPassword) {
+        throw defined("WRONG_PASSWORD", "That is not your current password.");
+      }
+      signIn.password = input.newPassword;
+    },
   },
   persons: {
     list: async () => {
@@ -411,7 +419,8 @@ const fakeApi = {
     },
     setPassword: async ({ id, password }: { id: string; password: string }) => {
       await reachable();
-      adminOnly();
+      if (adminOnly().id === id)
+        throw defined("FORBIDDEN", "Change your own password with your current one.");
       const { signIn } = existing(id);
       if (!signIn) throw defined("NOT_FOUND", "This person cannot sign in.");
       signIn.password = password;

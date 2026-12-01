@@ -1,1 +1,1 @@
-export { showToast, Toasts } from "./toast";
+export { dismissToasts, showToast, Toasts } from "./toast";

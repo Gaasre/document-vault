@@ -12,6 +12,7 @@
     color: var(--color-text);
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
+    text-decoration: none;
     cursor: pointer;
     transition:
       background-color var(--motion-fast) var(--ease-out),
@@ -24,12 +25,22 @@
     color: var(--color-on-accent);
   }
 
+  .button[data-variant="danger"] {
+    border-color: var(--color-danger);
+    background: var(--color-danger);
+    color: var(--color-on-danger);
+  }
+
   .button:hover:not([data-disabled], [data-pending]) {
     background: var(--color-surface-hover);
   }
 
   .button[data-variant="primary"]:hover:not([data-disabled], [data-pending]) {
     background: color-mix(in oklab, var(--color-accent) 88%, var(--color-text));
+  }
+
+  .button[data-variant="danger"]:hover:not([data-disabled], [data-pending]) {
+    background: color-mix(in oklab, var(--color-danger) 88%, var(--color-text));
   }
 
   .button[data-disabled],

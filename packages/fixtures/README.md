@@ -4,4 +4,9 @@ Generated fake documents for tests. Real documents, even blurred or cropped, nev
 
 The fixtures use placeholder names that sample forms use in each language (Max Mustermann, Jean Dupont, John Doe, فلان الفلاني) and made-up numbers.
 
-Planned, as part of the upload and search work: a script that renders PDFs, JPEG, PNG and HEIC photos (an ID card front and back, a multi-page letter, a payslip) in English, French, German and Arabic into `out/`, which git ignores. Server tests and the end-to-end suite both use them.
+Tests make the files they need in memory:
+
+- `fakePdf(pages)` writes a small PDF with a real text layer, one page per entry, each a few lines of text.
+- `fakePng({ width, height, color })` writes a plain PNG, standing in for a scan or a photo.
+
+Scans whose words exist only as pixels are drawn where a renderer is at hand: the end-to-end test draws one in the browser, and the server's text recognition test draws a `fakePdf` page with poppler.

@@ -15,7 +15,10 @@ test("the web app loads under the strict security policy and reaches the API", a
 
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "Document Vault" })).toBeVisible();
-  await expect(page.getByText(/^Server version /)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  // The library's contents come from the API: an empty vault invites to add a document.
+  await expect(
+    page.getByText("No documents yet").or(page.getByRole("list", { name: "Documents" })),
+  ).toBeVisible();
   expect(errors).toEqual([]);
 });

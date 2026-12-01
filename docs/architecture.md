@@ -72,27 +72,33 @@ The server is split by feature, not by layer. Each module in `src/modules/<featu
 | `*.router.ts`  | Implements the module's part of the contract                   | Its own service, auth guards                    |
 | `*.service.ts` | The use cases, as plain functions that take their dependencies | Its own repo, other modules' services, platform |
 | `*.repo.ts`    | Drizzle queries for the module's own tables                    | `platform/db`                                   |
+| `*.tables.ts`  | The Drizzle tables the module owns                             | `drizzle-orm`                                   |
 | `*.test.ts`    | Behavior through `createApp`, not through internals            | Anything                                        |
 
-Modules talk to each other only through services. Wiring is plain function arguments in `createApp(deps)`, with no dependency-injection container. `main.ts` reads the configuration, checks the data folder and starts `Bun.serve`.
+SQL migrations live in `apps/server/migrations`. After changing a `*.tables.ts` file, `bun run db:generate` (in `apps/server`) writes the next one with drizzle-kit, and the server applies it on start.
+
+Modules talk to each other only through services. Wiring is plain function arguments in `createApp(deps)`, with no dependency-injection container. `main.ts` reads the configuration, checks the data folder and starts `Bun.serve`. `createApp` also returns the background work, the job worker and an hourly sweep of unclaimed uploads, which `main.ts` starts and tests drive by hand.
 
 ## API
 
 The API is written once, in `packages/contract`, as an oRPC contract with Zod schemas. The server implements it and the web app calls it through a typed client, so a renamed field breaks the build, not production. Errors are typed in the contract (`NOT_FOUND`, `CONFLICT`, `FORBIDDEN`, `PAYLOAD_TOO_LARGE`).
 
-Planned procedure groups: `setup`, `me`, `members`, `persons`, `types`, `tags`, `documents`. The scaffold has one public procedure, `system.info`, which returns the name and version.
+Procedure groups: `system`, `setup`, `me`, `persons`, `people` (the admin's People list), `types`, `tags` and `documents`. Documents can be listed, searched and filtered (a page at a time by cursor), counted per filter value (`documents.facets`), read and created; editing and deleting arrive with their own feature. Every call carries oRPC's `x-csrf-token` header, which a cross-site form cannot send, and the server refuses calls without it.
 
 Bytes do not go through oRPC. Plain Hono routes handle them, because `<img>` tags, caching, range requests and upload progress need ordinary HTTP:
 
-| Route                         | Does                                                                 |
-| ----------------------------- | -------------------------------------------------------------------- |
-| `PUT /api/uploads`            | Streams one file to the staging folder while hashing it; up to 95 MB |
-| `GET /api/files/:id/original` | Streams the original unchanged, with range support                   |
-| `GET /api/files/:id/pages/:n` | One page preview as WebP, cached as immutable                        |
-| `GET /api/files/:id/thumb`    | The small thumbnail for the list                                     |
-| `/api/auth/*`                 | Better Auth's sign-in and sign-out                                   |
-| `/rpc/*`                      | The oRPC handler                                                     |
-| `GET /healthz`                | Health check for Docker                                              |
+| Route                          | Does                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------ |
+| `PUT /api/uploads?name=`       | Streams one file to disk while hashing it; up to `MAX_UPLOAD_MB` (95 MB) |
+| `GET /api/files/:id/original`  | Streams the original unchanged, as a download, with range support        |
+| `GET /api/files/:id/pages/:n`  | One page preview as WebP, cached as immutable                            |
+| `GET /api/files/:id/thumb`     | The small thumbnail for the list                                         |
+| `POST /api/auth/sign-in/email` | Better Auth's sign-in; sets the session cookie                           |
+| `POST /api/auth/sign-out`      | Better Auth's sign-out; every other Better Auth route stays closed       |
+| `/rpc/*`                       | The oRPC handler                                                         |
+| `GET /healthz`                 | Health check for Docker                                                  |
+
+Adding a document takes two steps. Each file is uploaded on its own as soon as it is chosen, and the answer gives its id; then `documents.create` saves the details and claims the uploads, in order, in one transaction. Only the member who uploaded a file can claim it, and only files of a saved document are served.
 
 Every other path returns the web app's `index.html`; unknown `/api` and `/rpc` paths return 404.
 
@@ -107,7 +113,7 @@ A plain Vite single-page app with no server rendering: the vault sits behind sig
 | `/`              | Library: search box, filters and the list, newest added first |
 | `/new`           | Upload: drop files, order them, fill in the details           |
 | `/documents/:id` | Viewer, details and edit                                      |
-| `/settings`      | Persons, types, and members for the admin                     |
+| `/settings`      | The People list, for the admin                                |
 | `/_ui`           | Component catalog, development builds only                    |
 
 Search text and filters live in the URL (`?q=&person=&type=&tag=&year=`). Reads are async memos over the client inside `<Loading>` boundaries; `isPending()` dims old results instead of flashing a spinner; writes are `action()` generators followed by `refresh()`; reordering and editing use `createOptimisticStore`. Uploads use `XMLHttpRequest` for progress events.
@@ -126,7 +132,7 @@ The look and feel is a separate design pass; the token names are fixed, and thei
 
 ## Data and storage
 
-About a dozen SQLite tables, three of them Better Auth's: `person`, `doc_type`, `document`, `tag`, `document_tag`, `file`, `job`, `document_search` (FTS5) and `instance`. Ids are UUIDv7 text, times are UTC milliseconds, and a document's own date is a plain calendar date. SQLite runs in WAL mode with foreign keys on.
+About a dozen SQLite tables, plus Better Auth's four (`user`, `session`, `account`, `verification`): `person`, `doc_type`, `document`, `tag`, `document_tag`, `file`, `file_text`, `job`, `document_search` (FTS5) and `instance`. Ids are UUIDv7 text, times are UTC milliseconds, and a document's own date is a plain calendar date. SQLite runs in WAL mode with foreign keys on.
 
 All app data lives under one mounted folder:
 
@@ -135,28 +141,32 @@ All app data lives under one mounted folder:
 ├─ vault.db              SQLite database (plus -wal and -shm)
 ├─ vault.db.bak-<ver>    Copy taken just before a migration
 ├─ secret.key            Auth secret, generated on first start
-├─ originals/ab/<id>     Original bytes, sharded by id; never changed
-├─ derived/<id>/         Thumbnails and page previews (rebuildable)
-└─ staging/<id>          Uploads not yet attached to a document; removed after 24 hours
+├─ originals/ab/<id>     Original bytes, sharded by the id's last two characters; never changed
+├─ derived/<id>/         page-<n>.webp and thumb.webp (rebuildable)
+└─ staging/<id>          Uploads still arriving
 ```
 
-Files on disk are named by id only. The database plus `originals/` is everything that cannot be rebuilt.
+Files on disk are named by id only. The database plus `originals/` is everything that cannot be rebuilt. An upload is written to `staging/`, synced to disk and moved into `originals/` once complete, with a `file` row that belongs to no document yet. Saving a document only updates rows, so nothing moves on disk at that moment. Uploads no document claims within a day are removed, row and bytes, and so are pieces of uploads a restart cut off.
 
 ## Processing and search
 
-After a document is saved, its title, person, type and tags are searchable at once; the text inside its files joins the index when background jobs finish. A PDF's own text layer is read first, and Tesseract runs only when a page has none. Jobs live in a SQLite table and run in-process, one at a time; a failed step is retried three times with a growing delay, and the original stays downloadable either way.
+After a document is saved, its title, person, type and tags are searchable at once; the text inside its files joins the index when background jobs finish. A PDF's own text layer is read first (`pdftotext`), and a page with fewer than 20 letters and digits of its own, such as a scan, is drawn at 300 dots per inch and read by Tesseract. Photos are always read by Tesseract, turned upright from their EXIF orientation first. Tesseract runs on one thread with the languages in `OCR_LANGS`. The text is kept per file in `file_text`, apart from the `file` row so listing files never loads it. Jobs live in a SQLite table and run in-process, one at a time; a failed step is retried three times with a growing delay (30 seconds, 5 minutes, 30 minutes), and the original stays downloadable either way.
 
-One FTS5 row per document holds its title, tags, person, type and file text. Every word must match and the last one matches as a prefix. BM25 ranks title and tag matches above deep OCR matches. The same `normalize()` runs on indexed text and queries: lowercase, strip accents and Arabic diacritics, and unify Arabic letter variants.
+Previews are a job per file. poppler draws each page of a PDF and libheif decodes a HEIC photo; sharp then turns pages and photos into WebP images 1,600 pixels wide, plus a 480-pixel thumbnail of the first page, turning photos upright from their EXIF orientation. The pages appear in the viewer once the job is done; until then the page asks again every two seconds.
+
+One FTS5 row per document holds its title, tags, person, type and file text. Every word must match and the last one matches as a prefix. BM25 ranks title and tag matches above deep OCR matches; without search words the list stays newest first. The same `normalizeText()` runs on indexed text and queries: lowercase, strip accents and Arabic short vowels, and write ß, ligatures, Arabic letter variants and Arabic-Indic digits one way. Filters for person, type, tag and year are plain SQL beside the match, and `documents.facets` counts each filter's values as if that filter were off.
+
+The documents module keeps the index, as it owns everything the index is made of. It rewrites a document's row when the document is saved, when the text of one of its files has been read and when its person is renamed; the server rebuilds the whole index on start when it holds a different number of documents, as after the upgrade that added search. A result found inside a file carries a snippet: the words around the first match, cut from the original text so it keeps its case and accents.
 
 ## Auth and access
 
 Better Auth owns passwords and sessions; our code owns the household rules. Every procedure and file route requires a session, except `setup.status` and `setup.createAdmin` (and the public `system.info`).
 
-- **First run.** While no user exists, the web app shows `/setup`; `setup.createAdmin` checks again for zero users inside a transaction.
-- **Members.** The admin creates accounts, sets new passwords and removes accounts through Better Auth's admin plugin. Public sign-up is off, and no endpoint changes roles.
+- **First run.** While no user exists, the web app shows `/setup`; `setup.createAdmin` checks again for zero users, and a partial unique index on `user.role` lets the database hold only one admin, so two racing setups cannot both win. The new admin is signed in straight away.
+- **People and accounts.** There is one list of people. A person is who documents belong to, and may also sign in: `person.user_id` links them to exactly one Better Auth user. The admin adds people, lets them sign in or stops it, sets new passwords and removes people, through Better Auth's admin plugin for the account side. Stopping sign-in deletes the user and keeps the person and their documents; a person who still has documents cannot be removed. Public sign-up is off, and no endpoint changes roles.
 - **Sessions** are stored in the database and carried by an HttpOnly, SameSite=Lax cookie, marked `Secure` when the request came over HTTPS.
-- **Failed sign-ins** are rate limited per client IP. Behind Cloudflare the client IP and HTTPS come from Cloudflare's headers, trusted only when `TRUST_PROXY=cloudflare`.
-- **Two addresses.** The vault answers on the public HTTPS address (`PUBLIC_URL`) and on a plain-HTTP local address at home (`LOCAL_URL`). Each keeps its own sign-in.
+- **Sign-ins** are rate limited per client IP: ten attempts a minute, after which the server answers 429 with the seconds to wait. Behind Cloudflare the client IP and HTTPS come from Cloudflare's headers, trusted only when `TRUST_PROXY=cloudflare`.
+- **Two addresses.** The vault answers on the public HTTPS address (`PUBLIC_URL`) and on a plain-HTTP local address at home (`LOCAL_URL`). Each keeps its own sign-in. Better Auth has no fixed base URL: each request is checked against the origin it was sent to. When either address is set, `/api` and `/rpc` refuse requests addressed to any other host (421) except `localhost`, which keeps DNS rebinding out.
 - **Serving files safely.** Originals download by default; only PDFs and images open inline, with `nosniff` and a sandboxing CSP. Every response carries a strict CSP (own origin only) and `frame-ancestors 'none'`.
 
 ## Deployment
@@ -169,12 +179,13 @@ Updates are a pull and a restart. On start the server copies the database, runs 
 
 Tests drive the app through what users and clients see, never through module internals.
 
-| Seam              | What plugs in                                                                                          | Used by                                                       |
-| ----------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| `createApp(deps)` | A temporary data folder and a real SQLite file; the typed oRPC client calls `app.request()` in-process | Most server tests, with `bun test`                            |
-| `TextExtractor`   | The real Tesseract and poppler, or a fake that returns known text                                      | Fast everyday tests; a tagged suite runs the real tools in CI |
-| The browser       | Playwright against the built Docker image, filled from generated fixtures                              | End-to-end flows                                              |
+| Seam              | What plugs in                                                                                                                                   | Used by                                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `createApp(deps)` | A real SQLite database in memory, migrated like production, and a temporary data folder; the typed oRPC client calls `app.request()` in-process | Most server tests, with `bun test`                                                |
+| `TextTools`       | The real Tesseract and poppler, or a fake that returns known text                                                                               | Fast everyday tests; the real tools' tests run where they are installed, as in CI |
+| `PreviewTools`    | The real poppler and libheif, or a fake that writes blank pages                                                                                 | Fast everyday tests; the real tools' tests run where they are installed, as in CI |
+| The browser       | Playwright against the built Docker image, filled from generated fixtures                                                                       | End-to-end flows                                                                  |
 
-Components are tested with Vitest, `@solidjs/testing-library` and ui-sdk's testing kit. The core end-to-end test uploads a generated scan, searches for a word that exists only inside its scanned text, finds it, downloads it, and checks the bytes match.
+Components are tested with Vitest, `@solidjs/testing-library` and ui-sdk's testing kit. The web app's tests render the whole app, router included, against an in-memory fake of the API (`src/test/fake-api.ts`) that keeps the server's household rules. End-to-end tests share one admin session from a setup project, because the sign-in rate limit counts every test's sign-ins together. The core end-to-end test uploads a scan the browser draws, searches for a word that exists only inside its pixels, finds it, downloads it, and checks the bytes match.
 
 CI runs on every push and pull request: gitleaks over the full history, the no-documents check, Biome, `tsc --build`, all unit tests, the Docker build, then Playwright against that image.

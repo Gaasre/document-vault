@@ -30,10 +30,11 @@ RUN bun install --frozen-lockfile --ignore-scripts --production --filter @docume
 FROM oven/bun:${BUN_VERSION}-slim AS runtime
 
 # Text and previews: Tesseract with English, French, German and Arabic, poppler for PDFs, libheif for HEIC.
+# libheif decodes HEIC through a plugin, which is only a recommendation of the library, so it is named here.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
     tesseract-ocr tesseract-ocr-eng tesseract-ocr-fra tesseract-ocr-deu tesseract-ocr-ara \
-    poppler-utils libheif-examples \
+    poppler-utils libheif-examples libheif-plugin-libde265 \
   && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -45,6 +46,7 @@ COPY packages/contract/package.json packages/contract/
 COPY packages/contract/src packages/contract/src
 COPY apps/server/package.json apps/server/
 COPY apps/server/src apps/server/src
+COPY apps/server/migrations apps/server/migrations
 COPY --from=web-build /app/apps/web/dist apps/web/dist
 
 RUN mkdir -p /data && chown bun:bun /data

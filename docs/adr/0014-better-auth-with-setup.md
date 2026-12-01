@@ -9,7 +9,7 @@ The vault is reachable from the internet, so sign-in must be solid: password has
 
 ## Decision
 
-Use Better Auth with its admin plugin and sign-up disabled. Our own `setup.createAdmin` procedure creates the first account, checking inside a transaction that no user exists. The admin creates members, sets new passwords and removes accounts; no endpoint changes roles. Sessions live in the database, with no cookie cache.
+Use Better Auth with its admin plugin and sign-up disabled. Our own `setup.createAdmin` procedure creates the first account once it has checked that no user exists; a partial unique index on the admin role makes the database refuse a second admin, even when two setups race. The admin creates members, sets new passwords and removes accounts; no endpoint changes roles. Of Better Auth's routes, only sign-in and sign-out are reachable. Sessions live in the database, with no cookie cache.
 
 ## Consequences
 

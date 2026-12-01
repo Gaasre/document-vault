@@ -6,6 +6,7 @@ export default defineConfig({
   optimizeDeps: { exclude: ["@ui-sdk/core"] },
   test: {
     environment: "jsdom",
+    setupFiles: ["./src/test/setup.ts"],
     css: { modules: { classNameStrategy: "stable" } },
   },
 });

@@ -45,8 +45,8 @@ In development, the component catalog lives at http://localhost:5173/_ui.
 
 1. Check the scope. v1 is deliberately small; items on the PRD's "out of scope" list need a decision before code.
 2. Branch from `main` and keep the change focused.
-3. Add or update tests that go through the public seams: `createTestApp()` for the server, the rendered DOM for components, Playwright for whole flows.
+3. Add or update tests that go through the public seams: `createTestApp()` for the server, the rendered DOM for components, Playwright for whole flows. Test only what a regression would break, one behavior per test; test code should stay well smaller than the code it covers.
 4. Run `bun run verify`.
-5. Open a pull request and fill in the template.
+5. Open a pull request and fill in the template. Give it a short title that names the change, and keep the description short and plain: what changed, why, and how you checked it. Pull requests are merged with squash.
 
 A structural change, such as a new dependency, package or pattern, comes with a short decision record in `docs/adr/` (copy `docs/adr/template.md`).

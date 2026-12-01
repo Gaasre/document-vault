@@ -2,7 +2,14 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "../node_modules/.cache/tsc/e2e",
+    // Code passed to page.evaluate runs in the browser.
+    "lib": ["es2023", "dom"],
     "types": ["node"]
   },
-  "include": ["tests", "playwright.config.ts"]
+  "include": ["tests", "playwright.config.ts"],
+  "references": [
+    {
+      "path": "../packages/fixtures"
+    }
+  ]
 }

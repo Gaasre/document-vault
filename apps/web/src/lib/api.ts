@@ -1,7 +1,14 @@
-import type { ApiClient } from "@document-vault/contract";
+import {
+  type ApiClient,
+  fileUrls,
+  UploadErrorSchema,
+  type UploadedFile,
+  UploadedFileSchema,
+} from "@document-vault/contract";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { SimpleCsrfProtectionLinkPlugin } from "@orpc/client/plugins";
+import { UploadFailed } from "./errors";
 
 /** The typed API client. The contract package gives it its types, so a renamed field breaks the build. */
 export function createApiClient(origin: string = window.location.origin): ApiClient {
@@ -52,3 +59,39 @@ function postJson(path: string, body: unknown): Promise<Response> {
     credentials: "same-origin",
   });
 }
+
+export interface UploadOptions {
+  /** Called as bytes leave the browser, with the share sent so far, from 0 to 1. */
+  onProgress?: (sent: number) => void;
+  signal?: AbortSignal;
+}
+
+/**
+ * Files go to the vault's upload route, not through the API client: an
+ * XMLHttpRequest reports how much has been sent, which fetch cannot yet.
+ */
+export const uploads = {
+  send(file: File, options: UploadOptions = {}): Promise<UploadedFile> {
+    return new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      request.open("PUT", fileUrls.upload(file.name));
+      request.responseType = "json";
+      request.upload.onprogress = (event) => {
+        if (event.lengthComputable) options.onProgress?.(event.loaded / event.total);
+      };
+      request.onload = () => {
+        const uploaded = UploadedFileSchema.safeParse(request.response);
+        if (request.status === 201 && uploaded.success) return resolve(uploaded.data);
+        const refused = UploadErrorSchema.safeParse(request.response);
+        reject(
+          new UploadFailed(refused.success ? refused.data.message : "The vault did not take this file."),
+        );
+      };
+      // Like fetch, a network failure is a TypeError, which errorMessage explains.
+      request.onerror = () => reject(new TypeError("Failed to upload"));
+      request.onabort = () => reject(new DOMException("The upload was stopped.", "AbortError"));
+      options.signal?.addEventListener("abort", () => request.abort(), { once: true });
+      request.send(file);
+    });
+  },
+};

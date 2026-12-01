@@ -23,6 +23,8 @@ import type { Auth } from "./auth";
 export interface AccountsDeps {
   db: Db;
   auth: Auth;
+  /** Keeps what holds a person's name in step when the admin renames them; see PersonsDeps. */
+  onRename?: ((personId: string) => void) | undefined;
 }
 
 /** The admin making a change, with the request headers that carry their session. */

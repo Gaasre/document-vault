@@ -10,6 +10,7 @@ import { type AppDeps, createApp } from "../app";
 import { migrateDatabase, openDatabase } from "../platform/db";
 import { silentLogger } from "../platform/logger";
 import { fakePreviewTools } from "./fake-preview-tools";
+import { fakeTextTools } from "./fake-text-tools";
 
 export const MIGRATIONS_FOLDER = fileURLToPath(new URL("../../migrations", import.meta.url));
 
@@ -69,6 +70,7 @@ export function createTestApp(overrides: Partial<AppDeps> = {}) {
     dataDir,
     maxUploadBytes: 95 * 1024 * 1024,
     previewTools: fakePreviewTools(),
+    textTools: fakeTextTools(),
     authSecret: "test-secret-that-is-long-enough-for-better-auth",
     allowedOrigins: [],
     trustProxy: undefined,
@@ -165,7 +167,7 @@ export function createTestApp(overrides: Partial<AppDeps> = {}) {
     upload,
     uploadFile,
     get,
-    /** Runs the background jobs that are due, such as previews. */
+    /** Runs the background jobs that are due, such as previews and reading text. */
     runJobs: (now?: number) => background.runJobs(now),
     client: clientWith(),
     clientWith,

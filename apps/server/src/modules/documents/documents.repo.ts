@@ -1,10 +1,25 @@
-import { and, asc, desc, eq, inArray, isNull, lt } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  like,
+  lt,
+  type SQL,
+  sql,
+} from "drizzle-orm";
+import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import type { Db } from "../../platform/db";
-import { document, documentTag, file, tag } from "./documents.tables";
+import { document, documentTag, file, fileText, tag } from "./documents.tables";
 
 export type DocumentRow = typeof document.$inferSelect;
 export type FileRow = typeof file.$inferSelect;
 export type PreviewState = Pick<FileRow, "previewStatus" | "pageCount">;
+export type TextStatus = FileRow["textStatus"];
 
 // ---- Documents -------------------------------------------------------------
 
@@ -16,18 +31,150 @@ export function findDocumentRow(db: Db, id: string): DocumentRow | undefined {
   return db.select().from(document).where(eq(document.id, id)).get();
 }
 
-/** Newest added first. Ids are UUIDv7, so they sort in the order documents were added. */
-export function listDocumentRows(
+export function allDocumentRows(db: Db): DocumentRow[] {
+  return db.select().from(document).all();
+}
+
+export function documentRowsOfPerson(db: Db, personId: string): DocumentRow[] {
+  return db.select().from(document).where(eq(document.personId, personId)).all();
+}
+
+export function countDocuments(db: Db): number {
+  return db.select({ count: count() }).from(document).get()?.count ?? 0;
+}
+
+// ---- Library ---------------------------------------------------------------
+
+/**
+ * The FTS5 search index, one entry per document, its fields normalized
+ * (ADR 11). Migration 0002 creates it by hand, as drizzle-kit cannot write
+ * virtual tables, so it is declared here and not in documents.tables.ts.
+ */
+const documentSearch = sqliteTable("document_search", {
+  documentId: text("document_id").notNull(),
+  title: text("title").notNull(),
+  tags: text("tags").notNull(),
+  person: text("person").notNull(),
+  type: text("type").notNull(),
+  body: text("body").notNull(),
+});
+
+export type SearchEntry = typeof documentSearch.$inferInsert;
+
+/** BM25 with the columns weighted: a title match counts most, tags next, the text inside files least. */
+const bestMatchFirst = sql`bm25(${documentSearch}, 0, 10, 6, 3, 3, 1)`;
+
+/** What narrows the library, as the database sees it. */
+export interface LibraryFilter {
+  /** An FTS5 query the document's search entry must match. */
+  match?: string | undefined;
+  personId?: string | undefined;
+  typeId?: string | undefined;
+  /** A tag's folded name. */
+  tagKey?: string | undefined;
+  year?: number | undefined;
+}
+
+type FilterKind = "person" | "type" | "tag" | "year";
+
+/** The filter's person, type, year and tag as SQL conditions, leaving out the `except` kind. */
+function filterConditions(db: Db, filter: LibraryFilter, except?: FilterKind): (SQL | undefined)[] {
+  const on = (kind: FilterKind, value: unknown) => value !== undefined && kind !== except;
+  return [
+    on("person", filter.personId) ? eq(document.personId, filter.personId ?? "") : undefined,
+    on("type", filter.typeId) ? eq(document.typeId, filter.typeId ?? "") : undefined,
+    on("year", filter.year) ? like(document.date, `${filter.year}-%`) : undefined,
+    on("tag", filter.tagKey)
+      ? inArray(
+          document.id,
+          db
+            .select({ id: documentTag.documentId })
+            .from(documentTag)
+            .innerJoin(tag, eq(tag.id, documentTag.tagId))
+            .where(eq(tag.nameKey, filter.tagKey ?? "")),
+        )
+      : undefined,
+  ];
+}
+
+const matches = (query: string) => sql`${documentSearch} MATCH ${query}`;
+
+/**
+ * The documents that pass the filter: best match first when it matches
+ * words, else newest added first (ids are UUIDv7, so they sort in the order
+ * documents were added).
+ */
+export function findDocumentRows(
   db: Db,
-  page: { before?: string | undefined; limit: number },
+  filter: LibraryFilter,
+  page: { before?: string | undefined; offset: number; limit: number },
 ): DocumentRow[] {
+  const where = and(
+    ...filterConditions(db, filter),
+    page.before === undefined ? undefined : lt(document.id, page.before),
+  );
+  if (filter.match === undefined) {
+    return db.select().from(document).where(where).orderBy(desc(document.id)).limit(page.limit).all();
+  }
   return db
-    .select()
+    .select(getTableColumns(document))
     .from(document)
-    .where(page.before === undefined ? undefined : lt(document.id, page.before))
-    .orderBy(desc(document.id))
+    .innerJoin(documentSearch, eq(documentSearch.documentId, document.id))
+    .where(and(matches(filter.match), where))
+    .orderBy(bestMatchFirst, desc(document.id))
     .limit(page.limit)
+    .offset(page.offset)
     .all();
+}
+
+/** How many documents each person, type, tag and year would leave, the other filters applied. */
+export function countDocumentsBy(db: Db, filter: LibraryFilter) {
+  const passing = (except: FilterKind) =>
+    and(
+      filter.match === undefined
+        ? undefined
+        : inArray(
+            document.id,
+            db.select({ id: documentSearch.documentId }).from(documentSearch).where(matches(filter.match)),
+          ),
+      ...filterConditions(db, filter, except),
+    );
+  const countBy = (except: FilterKind, key: SQL<string | null>) =>
+    db
+      .select({ key, count: count() })
+      .from(document)
+      .where(and(passing(except), sql`${key} IS NOT NULL`))
+      .groupBy(key)
+      .all() as { key: string; count: number }[];
+
+  return {
+    persons: countBy("person", sql`${document.personId}`),
+    types: countBy("type", sql`${document.typeId}`),
+    years: countBy("year", sql`substr(${document.date}, 1, 4)`),
+    tags: db
+      .select({ key: tag.name, count: count() })
+      .from(documentTag)
+      .innerJoin(tag, eq(tag.id, documentTag.tagId))
+      .where(
+        inArray(documentTag.documentId, db.select({ id: document.id }).from(document).where(passing("tag"))),
+      )
+      .groupBy(tag.id)
+      .all(),
+  };
+}
+
+/** Puts the document's entry in the search index, replacing the one it had. */
+export function writeSearchEntry(db: Db, entry: SearchEntry): void {
+  db.delete(documentSearch).where(eq(documentSearch.documentId, entry.documentId)).run();
+  db.insert(documentSearch).values(entry).run();
+}
+
+export function clearSearchIndex(db: Db): void {
+  db.delete(documentSearch).run();
+}
+
+export function countSearchEntries(db: Db): number {
+  return db.select({ count: count() }).from(documentSearch).get()?.count ?? 0;
 }
 
 // ---- Tags ------------------------------------------------------------------
@@ -94,11 +241,9 @@ export function findUnattachedFiles(db: Db, ids: readonly string[], uploadedBy: 
 export function attachFile(
   db: Db,
   id: string,
-  documentId: string,
-  position: number,
-  previewStatus: FileRow["previewStatus"],
+  attached: Pick<FileRow, "documentId" | "position" | "previewStatus" | "textStatus">,
 ): void {
-  db.update(file).set({ documentId, position, previewStatus }).where(eq(file.id, id)).run();
+  db.update(file).set(attached).where(eq(file.id, id)).run();
 }
 
 /** Every file of these documents, each document's in order. */
@@ -114,6 +259,33 @@ export function filesOfDocuments(db: Db, documentIds: readonly string[]): FileRo
 
 export function setPreviewState(db: Db, id: string, state: PreviewState): void {
   db.update(file).set(state).where(eq(file.id, id)).run();
+}
+
+export function setTextStatus(db: Db, id: string, textStatus: TextStatus): void {
+  db.update(file).set({ textStatus }).where(eq(file.id, id)).run();
+}
+
+export function saveFileText(db: Db, fileId: string, text: string): void {
+  db.insert(fileText)
+    .values({ fileId, text })
+    .onConflictDoUpdate({ target: fileText.fileId, set: { text } })
+    .run();
+}
+
+/** The text read from the files of these documents, each document's files in order. */
+export function fileTextsOfDocuments(
+  db: Db,
+  documentIds: readonly string[],
+): { documentId: string; text: string }[] {
+  if (documentIds.length === 0) return [];
+  return db
+    .select({ documentId: file.documentId, text: fileText.text })
+    .from(fileText)
+    .innerJoin(file, eq(file.id, fileText.fileId))
+    .where(inArray(file.documentId, [...documentIds]))
+    .orderBy(asc(file.documentId), asc(file.position))
+    .all()
+    .flatMap((row) => (row.documentId === null ? [] : [{ documentId: row.documentId, text: row.text }]));
 }
 
 /** Uploads no document claimed, sent before `before`. */

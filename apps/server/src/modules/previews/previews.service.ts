@@ -3,7 +3,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import type { PreviewTools } from "../../platform/preview-tools";
 import type { Storage } from "../../platform/storage";
-import { type DocumentsDeps, findFileToPreview, recordPreview } from "../documents/documents.service";
+import { type DocumentsDeps, findFileToProcess, recordPreview } from "../documents/documents.service";
 import type { JobHandler } from "../jobs/jobs.service";
 
 /**
@@ -30,7 +30,7 @@ sharp.cache(false);
 
 /** Makes a file's previews, replacing any it had. Does nothing for a file that is gone or not previewable. */
 export async function makePreview(deps: PreviewsDeps, fileId: string): Promise<void> {
-  const file = findFileToPreview(deps.documents, fileId);
+  const file = findFileToProcess(deps.documents, fileId);
   if (!file) return;
 
   await mkdir(deps.storage.derivedRoot, { recursive: true });
@@ -66,7 +66,7 @@ export function previewJob(deps: PreviewsDeps): JobHandler {
 /** One image per page, in order: PDF pages drawn by poppler, a HEIC photo decoded by libheif, or the photo itself. */
 async function pageSources(
   tools: PreviewTools,
-  file: NonNullable<ReturnType<typeof findFileToPreview>>,
+  file: NonNullable<ReturnType<typeof findFileToProcess>>,
   work: string,
 ): Promise<string[]> {
   switch (file.mediaType) {

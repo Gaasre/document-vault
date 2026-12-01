@@ -48,11 +48,12 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - name: Install the preview tools, so their tests run against the real ones
+      - name: Install the preview and text tools, so their tests run against the real ones
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            poppler-utils libheif-examples libheif-plugin-libde265 libheif-plugin-x265
+            poppler-utils libheif-examples libheif-plugin-libde265 libheif-plugin-x265 \
+            tesseract-ocr tesseract-ocr-eng tesseract-ocr-fra tesseract-ocr-deu tesseract-ocr-ara
       - run: bunx biome ci .
       - run: bun run typecheck
       - run: bun run test

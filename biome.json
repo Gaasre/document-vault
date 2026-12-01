@@ -1,0 +1,73 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": ["**", "!**/dist", "!**/node_modules", "!bun.lock"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 110
+  },
+  "javascript": {
+    "formatter": { "quoteStyle": "double", "semicolons": "always", "trailingCommas": "all" }
+  },
+  "css": {
+    "parser": { "cssModules": true },
+    "formatter": { "enabled": true },
+    "linter": { "enabled": true }
+  },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "patterns": [
+              {
+                "group": ["@ui-sdk/**"],
+                "message": "Only packages/ui may import ui-sdk. Use or add a component in @document-vault/ui."
+              },
+              {
+                "group": ["@document-vault/server", "@document-vault/web", "**/apps/*/**"],
+                "message": "Nothing imports from apps. Move shared code into a package."
+              },
+              {
+                "group": ["@document-vault/*/**", "!@document-vault/ui/styles.css"],
+                "message": "Import a package through its public index, not its internal files."
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["packages/ui/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@document-vault/*"],
+                    "message": "The component library stands alone; it imports no other workspace package."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/**", "packages/ui/**"],
+      "linter": { "domains": { "solid": "recommended" } }
+    }
+  ]
+}

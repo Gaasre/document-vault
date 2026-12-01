@@ -1,0 +1,137 @@
+/*
+ * Document Vault design tokens: the NAME contract.
+ *
+ * Status (2026-12-01): the names below are stable. The VALUES are neutral
+ * placeholders until the look-and-feel direction is chosen in the design
+ * thread; the design pass will then replace values (and add fonts) without
+ * renaming anything. Components in packages/ui must use only these custom
+ * properties: no raw colors, sizes, durations or easings in a CSS Module.
+ *
+ * index.css imports this file once, after the layer order line.
+ *
+ * Theming: every color is one light-dark() pair. The browser picks a side from
+ * `color-scheme`, which follows the system setting unless the root element
+ * carries data-theme="light" or data-theme="dark".
+ */
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+
+    /* ---- Color: surfaces ------------------------------------------------ */
+    --color-bg: light-dark(#f6f6f6, #111111); /* page ground */
+    --color-surface: light-dark(#ffffff, #1a1a1a); /* fields, popups, dialogs, cards */
+    --color-surface-hover: light-dark(#ececec, #242424); /* a row, cell or item under the pointer */
+    --color-overlay: light-dark(rgb(0 0 0 / 0.4), rgb(0 0 0 / 0.6)); /* dialog backdrop */
+
+    /* ---- Color: content ------------------------------------------------- */
+    --color-text: light-dark(#161616, #f0f0f0); /* body and headings */
+    --color-text-muted: light-dark(#4a4a4a, #b0b0b0); /* secondary lines, snippets */
+    --color-text-subtle: light-dark(#666666, #8c8c8c); /* captions, placeholders (still 4.5:1) */
+
+    /* ---- Color: lines --------------------------------------------------- */
+    --color-border: light-dark(#cccccc, #333333); /* dividers between rows and fields */
+    --color-border-strong: light-dark(#161616, #f0f0f0); /* emphasised rules, control outlines */
+
+    /* ---- Color: accent and meaning -------------------------------------- */
+    --color-accent: light-dark(#2a4bd0, #9db1ff); /* primary action, active state, links */
+    --color-on-accent: light-dark(#ffffff, #111111); /* text and icons on --color-accent */
+    --color-highlight: light-dark(#ffe94a, #ffe94a); /* search-hit background */
+    --color-on-highlight: light-dark(#161616, #161616); /* text on --color-highlight */
+    --color-danger: light-dark(#b3261e, #ff8a80); /* delete, failed upload or OCR */
+    --color-on-danger: light-dark(#ffffff, #111111);
+    --color-success: light-dark(#1b6e3c, #7fd9a2); /* finished upload, processed */
+    --color-focus: light-dark(#2a4bd0, #9db1ff); /* keyboard focus ring */
+
+    /* ---- Typography ------------------------------------------------------ */
+    --font-sans: system-ui, sans-serif; /* interface text */
+    --font-display: var(--font-sans); /* page titles, large numerals */
+    --font-mono: ui-monospace, monospace; /* dates, sizes, counts, OCR snippets */
+
+    --text-xs: 0.75rem; /* 12px captions */
+    --text-sm: 0.875rem; /* 14px secondary */
+    --text-md: 1rem; /* 16px body, inputs (16px stops iOS zoom on focus) */
+    --text-lg: 1.125rem; /* 18px row titles */
+    --text-xl: 1.375rem; /* 22px section titles */
+    --text-2xl: 2rem; /* 32px search field, dialog titles */
+    --text-3xl: 3rem; /* 48px+ page titles */
+
+    --leading-tight: 1.1;
+    --leading-snug: 1.3;
+    --leading-normal: 1.5;
+
+    --weight-regular: 400;
+    --weight-medium: 500;
+    --weight-bold: 700;
+
+    --tracking-caps: 0.08em; /* letter-spacing for uppercase captions */
+
+    /* ---- Space (4px steps) ---------------------------------------------- */
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.25rem;
+    --space-6: 1.5rem;
+    --space-8: 2rem;
+    --space-10: 2.5rem;
+    --space-12: 3rem;
+    --space-16: 4rem;
+
+    --page-gutter: var(--space-4); /* side padding of every page; grows at wider breakpoints */
+    --page-max-width: 80rem;
+
+    /* ---- Shape ----------------------------------------------------------- */
+    --radius-sm: 4px; /* tags, thumbnails */
+    --radius-md: 8px; /* controls */
+    --radius-lg: 12px; /* popups, dialogs, cards */
+    --radius-full: 999px;
+
+    --border-thin: 1px;
+    --border-thick: 2px;
+
+    --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.08); /* cards, thumbnails */
+    --shadow-popup: 0 12px 32px -12px rgb(0 0 0 / 0.3); /* menus, comboboxes, toasts */
+    --shadow-dialog: 0 24px 64px -24px rgb(0 0 0 / 0.45);
+
+    --focus-ring: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-focus);
+
+    /* ---- Controls -------------------------------------------------------- */
+    --control-sm: 2rem; /* 32px, dense desktop-only controls */
+    --control-md: 2.75rem; /* 44px, the default: also the minimum touch target */
+    --control-lg: 3.5rem; /* 56px, the search field */
+
+    /* ---- Motion ---------------------------------------------------------- */
+    --motion-fast: 120ms; /* hover, press, small state changes */
+    --motion-base: 200ms; /* popups, toasts, rows entering */
+    --motion-slow: 360ms; /* dialogs, page and shared-element transitions */
+
+    --ease-out: cubic-bezier(0.2, 0, 0, 1); /* things arriving */
+    --ease-in: cubic-bezier(0.4, 0, 1, 1); /* things leaving */
+    --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1); /* things moving across the screen */
+    --ease-spring: var(--ease-out); /* overshoot curve, if the chosen look uses one */
+
+    /* ---- Stacking -------------------------------------------------------- */
+    --z-sticky: 10;
+    --z-popup: 100;
+    --z-dialog: 200;
+    --z-toast: 300;
+  }
+
+  :root[data-theme="light"] {
+    color-scheme: light;
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  /* The one place motion is switched off. */
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --motion-fast: 0ms;
+      --motion-base: 0ms;
+      --motion-slow: 0ms;
+    }
+  }
+}

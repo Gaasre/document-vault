@@ -1,0 +1,14 @@
+/*
+ * Document Vault's global stylesheet. The web app imports it once.
+ *
+ * Layer order, lowest to highest. ui-sdk adds its few behavioral rules to the
+ * `ui-sdk` layer, so declaring it here lets our own styles win over it.
+ * Component CSS Modules put their rules in `components`; app-level styles go in `app`.
+ */
+@layer reset, ui-sdk, base, components, app;
+
+@import "./reset.css" layer(reset);
+@import "./fonts.css" layer(base);
+/* tokens.css declares its own @layer base. */
+@import "./tokens.css";
+@import "./base.css" layer(base);

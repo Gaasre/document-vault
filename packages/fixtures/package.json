@@ -1,0 +1,13 @@
+{
+  "name": "@document-vault/fixtures",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Generated fake documents for tests. Real documents never enter this repository.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "bun test"
+  }
+}

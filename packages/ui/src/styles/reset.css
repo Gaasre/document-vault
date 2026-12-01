@@ -1,0 +1,36 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+}
+
+img,
+svg,
+video,
+canvas {
+  display: block;
+  max-width: 100%;
+}
+
+input,
+button,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+/* Keep elements ui-sdk closes hidden, even before its own CSS has loaded. */
+:where([hidden]:not([hidden="until-found"])) {
+  /* biome-ignore lint/complexity/noImportantStyles: a hidden element must stay hidden whatever class it has, as ui-sdk expects */
+  display: none !important;
+}

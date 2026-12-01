@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest an improvement.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Document Vault is small on purpose. Some features (AI, notifications, folders, share links, several households) are out of scope for v1 by decision; see docs/product.md.
+
+        **This repository is public.** Never attach real documents or personal data.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: How could Document Vault help?
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: This issue contains no real documents and no personal data.
+          required: true

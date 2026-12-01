@@ -1,0 +1,19 @@
+# Only what the image needs. Never send app data or secrets to the build.
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+.git
+.github
+.githooks
+data
+**/data
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+*.sqlite*
+coverage
+e2e/test-results
+e2e/playwright-report
+docs

@@ -1,0 +1,22 @@
+# Document Vault for Docker Compose, or TrueNAS SCALE's "Install via YAML".
+# Change the values marked "change me", then run `docker compose up -d`.
+# README.md explains every setting.
+
+services:
+  document-vault:
+    image: ghcr.io/gaasre/document-vault:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # The public HTTPS address, e.g. https://vault.example.com (change me, or leave empty at first).
+      PUBLIC_URL: ""
+      # The plain-HTTP address you use at home, e.g. http://nas.local:8080 (change me, or leave empty).
+      LOCAL_URL: ""
+      # "cloudflare" when the vault is reached through Cloudflare Tunnel, otherwise empty.
+      TRUST_PROXY: ""
+      LOG_LEVEL: info
+    volumes:
+      # Everything the vault stores lives here: the database and your original files.
+      # On TrueNAS, point it at a dataset, e.g. /mnt/<pool>/apps/document-vault (change me).
+      - ./data:/data

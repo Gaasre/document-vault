@@ -1,0 +1,17 @@
+{
+  "name": "@document-vault/contract",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The typed API contract shared by the server and the web app.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@orpc/contract": "1.17.3",
+    "zod": "4.6.7"
+  }
+}

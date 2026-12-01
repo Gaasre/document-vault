@@ -1,0 +1,14 @@
+#!/bin/sh
+# Pre-commit guard for this public repository: no secrets, no real documents, no app data.
+# `bun install` enables it through the root "prepare" script (git config core.hooksPath .githooks).
+# Never bypass it with --no-verify. CI runs the same checks on every push and pull request.
+set -eu
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks is not installed, so this commit cannot be checked for secrets." >&2
+  echo "Install it (https://github.com/gitleaks/gitleaks#installing), then commit again." >&2
+  exit 1
+fi
+
+gitleaks git --pre-commit --staged --redact --no-banner
+bun scripts/check-no-documents.ts --staged

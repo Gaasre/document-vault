@@ -1,0 +1,21 @@
+# gitleaks configuration: the default rules plus checks for personal data.
+# Runs in the pre-commit hook (.githooks/pre-commit) and in CI.
+title = "Document Vault"
+
+[extend]
+useDefault = true
+
+# Bank account numbers are personal data. Fake ones belong in packages/fixtures only.
+[[rules]]
+id = "iban"
+description = "IBAN (bank account number)"
+regex = '''\b(?:AE|AT|BE|CH|DE|DZ|ES|FR|GB|IE|IT|LU|MA|NL|PT|SA|TN)\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,3})?\b'''
+keywords = ["ae", "at", "be", "ch", "de", "dz", "es", "fr", "gb", "ie", "it", "lu", "ma", "nl", "pt", "sa", "tn"]
+
+[[rules.allowlists]]
+description = "Generated fake documents"
+paths = ['''(^|/)packages/fixtures/''']
+
+[[allowlists]]
+description = "Lockfiles hold integrity hashes, not secrets"
+paths = ['''(^|/)bun\.lock$''']

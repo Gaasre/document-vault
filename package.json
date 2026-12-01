@@ -1,0 +1,32 @@
+{
+  "name": "document-vault",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A small, self-hosted vault for a household's documents.",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "e2e"
+  ],
+  "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
+    "dev": "bun run --filter @document-vault/server --filter @document-vault/web dev",
+    "build": "bun run --filter @document-vault/web build",
+    "start": "bun run --filter @document-vault/server start",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "tsc --build",
+    "test": "bun test ./scripts && bun run --filter '*' test",
+    "e2e": "bun run --filter @document-vault/e2e e2e",
+    "check:files": "bun scripts/check-no-documents.ts --all",
+    "verify": "bun run lint && bun run typecheck && bun run test && bun run check:files"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}

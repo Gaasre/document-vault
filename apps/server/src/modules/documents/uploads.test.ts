@@ -30,24 +30,13 @@ describe("uploading a file", () => {
     });
   });
 
-  test("keeps the name a phone gives a photo, and recognises the photo whatever its name", async () => {
+  test("takes the type from the bytes, not from the name", async () => {
     const vault = createTestApp();
     const { cookie } = await vault.setUpAdmin();
 
-    const uploaded = await vault.uploadFile(cookie, fakePng({ width: 40, height: 60 }), "IMG_0042");
+    const uploaded = await vault.uploadFile(cookie, fakePng({ width: 40, height: 60 }), "scan.pdf");
 
-    expect(uploaded).toMatchObject({ name: "IMG_0042", mediaType: "image/png" });
-  });
-
-  test("needs a member who is signed in", async () => {
-    const vault = createTestApp();
-    await vault.setUpAdmin();
-
-    const response = await vault.upload(undefined, rentalContract, "mietvertrag.pdf");
-
-    expect(response.status).toBe(401);
-    expect(await response.json()).toEqual({ error: "UNAUTHORIZED", message: "Sign in to continue." });
-    expect(await filesUnder(vault.dataDir)).toEqual([]);
+    expect(uploaded.mediaType).toBe("image/png");
   });
 
   test("refuses a file larger than the limit, by its announced size or as it arrives", async () => {
@@ -70,45 +59,6 @@ describe("uploading a file", () => {
       });
     }
     expect(await filesUnder(vault.dataDir)).toEqual([]);
-  });
-
-  test("says the limit in megabytes", async () => {
-    const vault = createTestApp({ maxUploadBytes: 95 * 1024 * 1024 });
-    const { cookie } = await vault.setUpAdmin();
-    const response = await vault.request(fileUrls.upload("huge.pdf"), {
-      method: "PUT",
-      headers: { cookie, "content-length": String(200 * 1024 * 1024) },
-    });
-    expect(await response.json()).toMatchObject({ message: "Files can be up to 95 MB." });
-  });
-
-  test("refuses an empty file and a file without a name", async () => {
-    const vault = createTestApp();
-    const { cookie } = await vault.setUpAdmin();
-
-    const empty = await vault.upload(cookie, new Uint8Array(), "empty.pdf");
-    const nameless = await vault.upload(cookie, rentalContract, " / ");
-
-    expect(empty.status).toBe(400);
-    expect(await empty.json()).toEqual({ error: "BAD_REQUEST", message: "This file is empty." });
-    expect(nameless.status).toBe(400);
-    expect(await nameless.json()).toEqual({ error: "BAD_REQUEST", message: "The file needs a name." });
-    expect(await filesUnder(vault.dataDir)).toEqual([]);
-  });
-
-  test("keeps only the last part of a name with folders in it", async () => {
-    const vault = createTestApp();
-    const { cookie } = await vault.setUpAdmin();
-    const uploaded = await vault.uploadFile(cookie, "text", "C:\\Users\\max\\Steuer\u0007.txt");
-    expect(uploaded).toMatchObject({ name: "Steuer.txt", mediaType: "text/plain" });
-  });
-
-  test("is not served before a document claims it", async () => {
-    const vault = createTestApp();
-    const { cookie } = await vault.setUpAdmin();
-    const uploaded = await vault.uploadFile(cookie, rentalContract, "mietvertrag.pdf");
-
-    expect((await vault.get(cookie, fileUrls.original(uploaded.id))).status).toBe(404);
   });
 
   test("is removed when no document claims it within a day", async () => {

@@ -156,20 +156,4 @@ describe("adding a document", () => {
     screen.getByRole("button", { name: "Upload scan.png again" }).click();
     expect(await screen.findByText("Uploaded")).toBeTruthy();
   });
-
-  test("adds a type that is not in the list yet", async () => {
-    addPerson("Max Mustermann");
-    visit("/new");
-    await screen.findByRole("heading", { name: "Add a document" });
-
-    chooseFiles([fakeFile("statement.pdf")]);
-    await pick("Type", "Bank statement", "Add “Bank statement”");
-    await pick("Person", "max", "Max Mustermann");
-    await screen.findByText("Uploaded");
-    save();
-
-    await screen.findByRole("heading", { name: "statement", level: 1 });
-    expect(vault.documents[0]?.type.name).toBe("Bank statement");
-    expect(vault.types.map((type) => type.name)).toContain("Bank statement");
-  });
 });

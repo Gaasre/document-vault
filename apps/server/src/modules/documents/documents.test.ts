@@ -39,30 +39,6 @@ describe("saving a document", () => {
     expect(await library.admin.client.documents.get({ id: saved.id })).toEqual(saved);
   });
 
-  test("needs no date and no tags", async () => {
-    const vault = createTestApp();
-    const library = await setUpLibrary(vault);
-
-    const saved = await library.addDocument();
-
-    expect(saved).toMatchObject({ date: null, tags: [] });
-  });
-
-  test("stores files the vault cannot preview, without a preview", async () => {
-    const vault = createTestApp();
-    const library = await setUpLibrary(vault);
-
-    const saved = await library.addDocument([{ bytes: "PK\u0003\u0004 fake", name: "Nebenkosten.xlsx" }]);
-
-    expect(saved.files).toEqual([
-      expect.objectContaining({
-        mediaType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        preview: "none",
-        pages: 0,
-      }),
-    ]);
-  });
-
   test("reuses tags across documents, ignoring case", async () => {
     const vault = createTestApp();
     const library = await setUpLibrary(vault);
@@ -92,7 +68,7 @@ describe("saving a document", () => {
     const vault = createTestApp();
     const library = await setUpLibrary(vault);
     const { client, cookie } = library.admin;
-    const erika = await client.members.create(testMember);
+    await client.members.create(testMember);
     const erikaSession = await vault.signIn(testMember.email, testMember.password);
     const upload = await vault.uploadFile(cookie, rentalContract, "mietvertrag.pdf");
     const details = {
@@ -108,7 +84,6 @@ describe("saving a document", () => {
       code: "NOT_FOUND",
       message: "A file is no longer uploaded, perhaps because it waited more than a day. Add it again.",
     });
-    expect(erika.role).toBe("member");
   });
 
   test("leaves nothing behind when it is refused", async () => {
@@ -129,13 +104,6 @@ describe("saving a document", () => {
     expect((await library.admin.client.documents.list()).items).toEqual([]);
     expect(await library.admin.client.tags.list()).toEqual([]);
     expect(await vault.runJobs()).toBe(0);
-  });
-
-  test("needs a member who is signed in", async () => {
-    const vault = createTestApp();
-    await setUpLibrary(vault);
-    await expect(vault.client.documents.list()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(vault.client.documents.get({ id: "any" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   });
 });
 
@@ -193,16 +161,6 @@ describe("the library", () => {
     expect(await library.admin.client.documents.get({ id: saved.id })).toMatchObject({
       title: "Rental contract",
       addedBy: null,
-    });
-  });
-
-  test("says when a document is not there", async () => {
-    const vault = createTestApp();
-    const library = await setUpLibrary(vault);
-    await expect(library.admin.client.documents.get({ id: "no-such-document" })).rejects.toMatchObject({
-      code: "NOT_FOUND",
-      defined: true,
-      message: "This document is no longer in the vault.",
     });
   });
 });

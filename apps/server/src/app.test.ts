@@ -46,6 +46,15 @@ describe("the API", () => {
     expect((await call("http://attacker.example:8080")).status).toBe(421);
   });
 
+  test("keeps the household's documents from anyone signed out", async () => {
+    const vault = createTestApp();
+    await vault.setUpAdmin();
+    const { client } = vault;
+    for (const call of [client.persons.list, client.types.list, client.tags.list, client.documents.list]) {
+      await expect(call()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    }
+  });
+
   test("still serves the health check on any address, for Docker", async () => {
     const { request } = createTestApp({ allowedOrigins: ["https://vault.example.com"] });
     expect((await request("/healthz", {}, { origin: "http://172.17.0.2:8080" })).status).toBe(200);

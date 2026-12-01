@@ -29,10 +29,4 @@ describe("document types", () => {
       message: "This type already exists.",
     });
   });
-
-  test("are only for members who are signed in", async () => {
-    const vault = createTestApp();
-    await vault.setUpAdmin();
-    await expect(vault.client.types.list()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-  });
 });

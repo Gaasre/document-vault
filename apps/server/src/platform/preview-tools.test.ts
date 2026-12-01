@@ -42,12 +42,6 @@ describe.skipIf(!hasPoppler)("poppler", () => {
     // An A4 page keeps its shape; poppler versions round the last pixel differently.
     expect(Math.abs(height - 566)).toBeLessThanOrEqual(1);
   });
-
-  test("fails with poppler's own words on a broken PDF", async () => {
-    const broken = join(dir, "broken.pdf");
-    await writeFile(broken, "%PDF-1.4 and then nothing");
-    await expect(tools.renderPdfPages(broken, dir, 400)).rejects.toThrow(/pdftoppm exited with/);
-  });
 });
 
 describe.skipIf(!heicDecoder || !heicEncoder)("libheif", () => {

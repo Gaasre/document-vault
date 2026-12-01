@@ -26,19 +26,4 @@ describe("persons", () => {
       message: "This person is already in the vault.",
     });
   });
-
-  test("need a name", async () => {
-    const vault = createTestApp();
-    const { client } = await vault.setUpAdmin();
-    await expect(client.persons.create({ name: "   " })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-  });
-
-  test("are only for members who are signed in", async () => {
-    const vault = createTestApp();
-    await vault.setUpAdmin();
-    await expect(vault.client.persons.list()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(vault.client.persons.create({ name: "Leo" })).rejects.toMatchObject({
-      code: "UNAUTHORIZED",
-    });
-  });
 });

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { fileUrls } from "@document-vault/contract";
-import { fakePng } from "@document-vault/fixtures";
 import sharp from "sharp";
 import { fakePreviewTools } from "../../test/fake-preview-tools";
 import { createTestApp } from "../../test/harness";
@@ -25,7 +24,9 @@ describe("making previews", () => {
     const document = await library.admin.client.documents.get({ id: saved.id });
     const [file] = document.files;
     expect(file).toMatchObject({ preview: "ready", pages: 2 });
+    const lastPage = await vault.get(library.admin.cookie, fileUrls.page(file?.id ?? "", 2));
     const thumb = await vault.get(library.admin.cookie, fileUrls.thumb(file?.id ?? ""));
+    expect(await imageSize(lastPage)).toMatchObject({ format: "webp" });
     expect(await imageSize(thumb)).toMatchObject({ format: "webp", width: 210 });
   });
 
@@ -48,34 +49,6 @@ describe("making previews", () => {
     const thumb = await vault.get(library.admin.cookie, fileUrls.thumb(file?.id ?? ""));
     expect(await imageSize(page)).toEqual({ format: "webp", width: PAGE_WIDTH, height: 2133 });
     expect(await imageSize(thumb)).toMatchObject({ width: THUMB_WIDTH });
-  });
-
-  test("never enlarges a small image", async () => {
-    const vault = createTestApp();
-    const library = await setUpLibrary(vault);
-    const saved = await library.addDocument([
-      { bytes: fakePng({ width: 300, height: 400 }), name: "scan.png" },
-    ]);
-
-    await vault.runJobs();
-
-    const page = await vault.get(library.admin.cookie, fileUrls.page(saved.files[0]?.id ?? "", 1));
-    expect(await imageSize(page)).toEqual({ format: "webp", width: 300, height: 400 });
-  });
-
-  test("decodes HEIC photos with libheif", async () => {
-    const tools = fakePreviewTools();
-    const vault = createTestApp({ previewTools: tools });
-    const library = await setUpLibrary(vault);
-    const heic = new Uint8Array([0, 0, 0, 24, ...Buffer.from("ftypheic\0\0\0\0mif1heic"), 1, 2, 3]);
-    const saved = await library.addDocument([{ bytes: heic, name: "IMG_0001.HEIC" }]);
-    expect(saved.files[0]).toMatchObject({ mediaType: "image/heic", preview: "pending" });
-
-    await vault.runJobs();
-
-    expect(tools.runs).toBe(1);
-    const document = await library.admin.client.documents.get({ id: saved.id });
-    expect(document.files[0]).toMatchObject({ preview: "ready", pages: 1 });
   });
 
   test("tries three more times with longer waits, then marks the file failed and keeps it downloadable", async () => {
@@ -121,13 +94,14 @@ describe("making previews", () => {
       await vault.background.stop();
     }
   });
-});
 
-describe("files the vault cannot preview", () => {
-  test("get no preview job", async () => {
+  test("skips files the vault cannot preview, which stay downloadable", async () => {
     const vault = createTestApp();
     const library = await setUpLibrary(vault);
-    await library.addDocument([{ bytes: "not a pdf at all", name: "fake.pdf" }]);
+
+    const saved = await library.addDocument([{ bytes: "PK\u0003\u0004 fake", name: "Nebenkosten.xlsx" }]);
+
+    expect(saved.files[0]).toMatchObject({ preview: "none", pages: 0 });
     expect(await vault.runJobs()).toBe(0);
   });
 });

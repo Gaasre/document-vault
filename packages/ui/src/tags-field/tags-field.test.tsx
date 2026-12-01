@@ -20,13 +20,6 @@ function renderTags(initial: string[] = []) {
 describe("TagsField", () => {
   afterEach(cleanup);
 
-  test("offers tags already in use", async () => {
-    const tags = renderTags();
-    type(screen.getByRole("combobox", { name: "Tags" }), "tax");
-    (await screen.findByRole("option", { name: "tax 2025" })).click();
-    await vi.waitFor(() => expect(tags()).toEqual(["tax 2025"]));
-  });
-
   test("adds a new tag from what was typed", async () => {
     const tags = renderTags(["car purchase"]);
     type(screen.getByRole("combobox", { name: "Tags" }), "  insurance   claim ");

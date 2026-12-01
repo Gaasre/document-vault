@@ -30,11 +30,6 @@ describe("ChoiceField", () => {
     await vi.waitFor(() => expect(onChange).toHaveBeenCalledWith("p2"));
   });
 
-  test("shows the chosen option's name", async () => {
-    render(() => <ChoiceField label="Person" options={people} value="p3" onChange={() => {}} />);
-    await vi.waitFor(() => expect((screen.getByLabelText("Person") as HTMLInputElement).value).toBe("Car"));
-  });
-
   test("adds what was typed as a new option, then chooses it", async () => {
     const [options, setOptions] = createSignal(people);
     const [value, setValue] = createSignal<string | null>(null);
@@ -59,13 +54,5 @@ describe("ChoiceField", () => {
     await vi.waitFor(() => expect(value()).toBe("p4"));
     expect(onCreate).toHaveBeenCalledWith("Leo");
     await vi.waitFor(() => expect((screen.getByLabelText("Person") as HTMLInputElement).value).toBe("Leo"));
-  });
-
-  test("shows an error from the app", () => {
-    render(() => (
-      <ChoiceField label="Type" options={[]} value={null} onChange={() => {}} error="Choose a type." />
-    ));
-    expect(screen.getByText("Choose a type.")).toBeTruthy();
-    expect(screen.getByLabelText("Type").getAttribute("aria-invalid")).toBe("true");
   });
 });

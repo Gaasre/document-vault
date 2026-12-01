@@ -1,6 +1,7 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+import { ADMIN_STATE } from "./tests/household";
 
 /**
  * Runs against E2E_BASE_URL when it is set (CI points it at the Docker image).
@@ -16,8 +17,18 @@ export default defineConfig({
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: { baseURL, trace: "retain-on-failure" },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "phone", use: { ...devices["Pixel 7"] } },
+    // Sets up the admin on a fresh vault, or signs in on a used one, and keeps the session for the rest.
+    { name: "setup", testMatch: /\.setup\.ts$/ },
+    {
+      name: "desktop",
+      use: { ...devices["Desktop Chrome"], storageState: ADMIN_STATE },
+      dependencies: ["setup"],
+    },
+    {
+      name: "phone",
+      use: { ...devices["Pixel 7"], storageState: ADMIN_STATE },
+      dependencies: ["setup"],
+    },
   ],
   webServer: externalBaseUrl
     ? undefined

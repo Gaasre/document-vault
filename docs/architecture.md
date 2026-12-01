@@ -77,26 +77,28 @@ The server is split by feature, not by layer. Each module in `src/modules/<featu
 
 SQL migrations live in `apps/server/migrations`. After changing a `*.tables.ts` file, `bun run db:generate` (in `apps/server`) writes the next one with drizzle-kit, and the server applies it on start.
 
-Modules talk to each other only through services. Wiring is plain function arguments in `createApp(deps)`, with no dependency-injection container. `main.ts` reads the configuration, checks the data folder and starts `Bun.serve`.
+Modules talk to each other only through services. Wiring is plain function arguments in `createApp(deps)`, with no dependency-injection container. `main.ts` reads the configuration, checks the data folder and starts `Bun.serve`. `createApp` also returns the background work, the job worker and an hourly sweep of unclaimed uploads, which `main.ts` starts and tests drive by hand.
 
 ## API
 
 The API is written once, in `packages/contract`, as an oRPC contract with Zod schemas. The server implements it and the web app calls it through a typed client, so a renamed field breaks the build, not production. Errors are typed in the contract (`NOT_FOUND`, `CONFLICT`, `FORBIDDEN`, `PAYLOAD_TOO_LARGE`).
 
-Procedure groups: `system`, `setup`, `me` and `members` exist; `persons`, `types`, `tags` and `documents` are planned. Every call carries oRPC's `x-csrf-token` header, which a cross-site form cannot send, and the server refuses calls without it.
+Procedure groups: `system`, `setup`, `me`, `members`, `persons`, `types`, `tags` and `documents`. Documents can be listed (newest first, a page at a time by cursor), read and created; editing and deleting arrive with their own feature. Every call carries oRPC's `x-csrf-token` header, which a cross-site form cannot send, and the server refuses calls without it.
 
 Bytes do not go through oRPC. Plain Hono routes handle them, because `<img>` tags, caching, range requests and upload progress need ordinary HTTP:
 
-| Route                          | Does                                                                 |
-| ------------------------------ | -------------------------------------------------------------------- |
-| `PUT /api/uploads`             | Streams one file to the staging folder while hashing it; up to 95 MB |
-| `GET /api/files/:id/original`  | Streams the original unchanged, with range support                   |
-| `GET /api/files/:id/pages/:n`  | One page preview as WebP, cached as immutable                        |
-| `GET /api/files/:id/thumb`     | The small thumbnail for the list                                     |
-| `POST /api/auth/sign-in/email` | Better Auth's sign-in; sets the session cookie                       |
-| `POST /api/auth/sign-out`      | Better Auth's sign-out; every other Better Auth route stays closed   |
-| `/rpc/*`                       | The oRPC handler                                                     |
-| `GET /healthz`                 | Health check for Docker                                              |
+| Route                          | Does                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------ |
+| `PUT /api/uploads?name=`       | Streams one file to disk while hashing it; up to `MAX_UPLOAD_MB` (95 MB) |
+| `GET /api/files/:id/original`  | Streams the original unchanged, as a download, with range support        |
+| `GET /api/files/:id/pages/:n`  | One page preview as WebP, cached as immutable                            |
+| `GET /api/files/:id/thumb`     | The small thumbnail for the list                                         |
+| `POST /api/auth/sign-in/email` | Better Auth's sign-in; sets the session cookie                           |
+| `POST /api/auth/sign-out`      | Better Auth's sign-out; every other Better Auth route stays closed       |
+| `/rpc/*`                       | The oRPC handler                                                         |
+| `GET /healthz`                 | Health check for Docker                                                  |
+
+Adding a document takes two steps. Each file is uploaded on its own as soon as it is chosen, and the answer gives its id; then `documents.create` saves the details and claims the uploads, in order, in one transaction. Only the member who uploaded a file can claim it, and only files of a saved document are served.
 
 Every other path returns the web app's `index.html`; unknown `/api` and `/rpc` paths return 404.
 
@@ -139,16 +141,18 @@ All app data lives under one mounted folder:
 ├─ vault.db              SQLite database (plus -wal and -shm)
 ├─ vault.db.bak-<ver>    Copy taken just before a migration
 ├─ secret.key            Auth secret, generated on first start
-├─ originals/ab/<id>     Original bytes, sharded by id; never changed
-├─ derived/<id>/         Thumbnails and page previews (rebuildable)
-└─ staging/<id>          Uploads not yet attached to a document; removed after 24 hours
+├─ originals/ab/<id>     Original bytes, sharded by the id's last two characters; never changed
+├─ derived/<id>/         page-<n>.webp and thumb.webp (rebuildable)
+└─ staging/<id>          Uploads still arriving
 ```
 
-Files on disk are named by id only. The database plus `originals/` is everything that cannot be rebuilt.
+Files on disk are named by id only. The database plus `originals/` is everything that cannot be rebuilt. An upload is written to `staging/`, synced to disk and moved into `originals/` once complete, with a `file` row that belongs to no document yet. Saving a document only updates rows, so nothing moves on disk at that moment. Uploads no document claims within a day are removed, row and bytes, and so are pieces of uploads a restart cut off.
 
 ## Processing and search
 
-After a document is saved, its title, person, type and tags are searchable at once; the text inside its files joins the index when background jobs finish. A PDF's own text layer is read first, and Tesseract runs only when a page has none. Jobs live in a SQLite table and run in-process, one at a time; a failed step is retried three times with a growing delay, and the original stays downloadable either way.
+After a document is saved, its title, person, type and tags are searchable at once; the text inside its files joins the index when background jobs finish. A PDF's own text layer is read first, and Tesseract runs only when a page has none. Jobs live in a SQLite table and run in-process, one at a time; a failed step is retried three times with a growing delay (30 seconds, 5 minutes, 30 minutes), and the original stays downloadable either way.
+
+Previews are a job per file. poppler draws each page of a PDF and libheif decodes a HEIC photo; sharp then turns pages and photos into WebP images 1,600 pixels wide, plus a 480-pixel thumbnail of the first page, turning photos upright from their EXIF orientation. The pages appear in the viewer once the job is done; until then the page asks again every two seconds.
 
 One FTS5 row per document holds its title, tags, person, type and file text. Every word must match and the last one matches as a prefix. BM25 ranks title and tag matches above deep OCR matches. The same `normalize()` runs on indexed text and queries: lowercase, strip accents and Arabic diacritics, and unify Arabic letter variants.
 
@@ -173,11 +177,12 @@ Updates are a pull and a restart. On start the server copies the database, runs 
 
 Tests drive the app through what users and clients see, never through module internals.
 
-| Seam              | What plugs in                                                                                                      | Used by                                                       |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| `createApp(deps)` | A real SQLite database in memory, migrated like production; the typed oRPC client calls `app.request()` in-process | Most server tests, with `bun test`                            |
-| `TextExtractor`   | The real Tesseract and poppler, or a fake that returns known text                                                  | Fast everyday tests; a tagged suite runs the real tools in CI |
-| The browser       | Playwright against the built Docker image, filled from generated fixtures                                          | End-to-end flows                                              |
+| Seam              | What plugs in                                                                                                                                   | Used by                                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `createApp(deps)` | A real SQLite database in memory, migrated like production, and a temporary data folder; the typed oRPC client calls `app.request()` in-process | Most server tests, with `bun test`                                                |
+| `TextExtractor`   | The real Tesseract and poppler, or a fake that returns known text                                                                               | Fast everyday tests; a tagged suite runs the real tools in CI                     |
+| `PreviewTools`    | The real poppler and libheif, or a fake that writes blank pages                                                                                 | Fast everyday tests; the real tools' tests run where they are installed, as in CI |
+| The browser       | Playwright against the built Docker image, filled from generated fixtures                                                                       | End-to-end flows                                                                  |
 
 Components are tested with Vitest, `@solidjs/testing-library` and ui-sdk's testing kit. The web app's tests render the whole app, router included, against an in-memory fake of the API (`src/test/fake-api.ts`) that keeps the server's household rules. End-to-end tests share one admin session from a setup project, because the sign-in rate limit counts every test's sign-ins together. The core end-to-end test uploads a generated scan, searches for a word that exists only inside its scanned text, finds it, downloads it, and checks the bytes match.
 

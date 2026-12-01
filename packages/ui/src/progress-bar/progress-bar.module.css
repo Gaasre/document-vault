@@ -1,0 +1,40 @@
+@layer components {
+  .progress {
+    display: block;
+    width: 100%;
+  }
+
+  .track {
+    overflow: hidden;
+    height: var(--space-1);
+    border-radius: var(--radius-full);
+    background: var(--color-border);
+  }
+
+  .indicator {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-accent);
+    transition: width var(--motion-base) var(--ease-out);
+  }
+
+  .indicator[data-complete] {
+    background: var(--color-success);
+  }
+
+  /* Unknown progress: a short bar that sweeps across the track. */
+  .indicator[data-indeterminate] {
+    width: 30%;
+    animation: sweep calc(var(--motion-slow) * 4) var(--ease-in-out) infinite;
+  }
+
+  @keyframes sweep {
+    from {
+      translate: -100% 0;
+    }
+
+    to {
+      translate: 340% 0;
+    }
+  }
+}

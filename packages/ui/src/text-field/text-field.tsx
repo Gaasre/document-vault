@@ -8,8 +8,8 @@ export interface TextFieldProps {
   label: string;
   /** The key the value is submitted under. */
   name: string;
-  /** "password" adds a button that shows what was typed. Defaults to "text". */
-  type?: "text" | "email" | "password";
+  /** "password" adds a button that shows what was typed; "date" picks a calendar day. Defaults to "text". */
+  type?: "text" | "email" | "password" | "date";
   /** The browser's autofill hint, such as "email", "current-password" or "new-password". */
   autocomplete?: string;
   required?: boolean;
@@ -22,8 +22,10 @@ export interface TextFieldProps {
    * It shows at once; the browser's own checks show after a submit attempt.
    */
   error?: string | undefined;
-  /** Called as the value changes, to clear an error that no longer applies. */
-  onInput?: () => void;
+  /** The text, when the app keeps it; leave it out to let the field keep its own. */
+  value?: string;
+  /** Called with the new text as it changes, for example to clear an error that no longer applies. */
+  onInput?: (value: string) => void;
 }
 
 /** One labelled line of text in a form. Labelling, descriptions and validation come from ui-sdk. */
@@ -37,11 +39,12 @@ export function TextField(props: TextFieldProps) {
           <Input
             class={styles.input}
             type={props.type ?? "text"}
+            value={props.value}
             autocomplete={props.autocomplete}
             required={props.required}
             minlength={props.minLength}
             maxlength={props.maxLength}
-            onValueChange={() => props.onInput?.()}
+            onValueChange={(value) => props.onInput?.(value)}
           />
         }
       >
@@ -49,7 +52,7 @@ export function TextField(props: TextFieldProps) {
           class={styles.password}
           autoComplete={props.autocomplete ?? "current-password"}
           required={props.required}
-          onValueChange={() => props.onInput?.()}
+          onValueChange={(value) => props.onInput?.(value)}
         >
           <PasswordInputControl
             class={styles.input}

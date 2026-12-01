@@ -61,4 +61,22 @@ describe("TextField", () => {
     screen.getByRole("button", { name: "Show" }).click();
     await vi.waitFor(() => expect(input.type).toBe("text"));
   });
+
+  test("shows the text the app keeps, and reports what is typed", async () => {
+    const [title, setTitle] = createSignal("scan_0001");
+    render(() => <TextField label="Title" name="title" value={title()} onInput={setTitle} />);
+    const input = screen.getByLabelText("Title") as HTMLInputElement;
+    expect(input.value).toBe("scan_0001");
+
+    type(input, "Rental contract");
+    await vi.waitFor(() => expect(title()).toBe("Rental contract"));
+
+    setTitle("Payslip");
+    await vi.waitFor(() => expect(input.value).toBe("Payslip"));
+  });
+
+  test("picks a calendar day", () => {
+    render(() => <TextField label="Date" name="date" type="date" />);
+    expect((screen.getByLabelText("Date") as HTMLInputElement).type).toBe("date");
+  });
 });

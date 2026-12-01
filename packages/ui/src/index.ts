@@ -4,5 +4,9 @@
  */
 export * from "./alert";
 export * from "./button";
+export * from "./choice-field";
 export * from "./confirm-button";
+export * from "./file-drop";
+export * from "./progress-bar";
+export * from "./tags-field";
 export * from "./text-field";

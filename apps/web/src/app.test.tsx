@@ -6,7 +6,7 @@ vi.mock("./lib/api", () => import("./test/fake-api"));
 vi.mock("./lib/page", () => ({ loadPage: vi.fn() }));
 
 const { App } = await import("./app");
-const { addAccount, addPerson, resetVault, signInAs, vault } = await import("./test/fake-api");
+const { addAccount, addDocument, addPerson, resetVault, signInAs, vault } = await import("./test/fake-api");
 const { loadPage } = await import("./lib/page");
 
 const max = { name: "Max Mustermann", email: "max@example.com", password: "correct horse battery staple" };
@@ -251,6 +251,39 @@ describe("the admin's People list", () => {
     screen.getByRole("button", { name: `Options for ${max.name}` }).click();
     await screen.findByRole("menuitem", { name: "Rename" });
     expect(screen.queryByRole("menuitem", { name: "Remove…" })).toBeNull();
+  });
+});
+
+describe("the types list", () => {
+  test("renames a type", async () => {
+    householdWithAdminSignedIn();
+    visit("/settings");
+    await screen.findByRole("button", { name: "Invoice, 0 documents" });
+    await choose("Invoice, 0 documents", "Rename");
+    const dialog = await screen.findByRole("dialog", { name: "Rename Invoice" });
+    type("Type", "Bill");
+    within(dialog).getByRole("button", { name: "Rename" }).click();
+
+    await screen.findByRole("button", { name: "Bill, 0 documents" });
+    expect(vault.types.map((type) => type.name)).toContain("Bill");
+  });
+
+  test("removes a type only once no document has it", async () => {
+    householdWithAdminSignedIn();
+    addDocument({ title: "Rental contract", typeId: "type-contract" });
+    visit("/settings");
+    await screen.findByRole("button", { name: "Contract, 1 document" });
+
+    await choose("Contract, 1 document", "Remove…");
+    const notice = await screen.findByRole("dialog", { name: "Contract is still in use" });
+    within(notice).getByRole("button", { name: "OK" }).click();
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await choose("Invoice, 0 documents", "Remove…");
+    const question = await screen.findByRole("alertdialog", { name: "Remove Invoice?" });
+    within(question).getByRole("button", { name: "Remove" }).click();
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: /^Invoice,/ })).toBeNull());
+    expect(vault.types.map((type) => type.name)).toContain("Contract");
   });
 });
 

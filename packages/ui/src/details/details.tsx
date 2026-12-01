@@ -36,6 +36,8 @@ export interface TitleFieldProps {
   onInput: (value: string) => void;
   /** Turns the placeholder red, for a title that is required and missing. */
   invalid?: boolean;
+  /** Runs when the title is done: it loses focus, as Enter makes it. */
+  onCommit?: (value: string) => void;
 }
 
 /**
@@ -81,6 +83,7 @@ export function TitleField(props: TitleFieldProps) {
           event.currentTarget.blur();
         }
       }}
+      onBlur={(event) => props.onCommit?.(event.currentTarget.value)}
     />
   );
 }

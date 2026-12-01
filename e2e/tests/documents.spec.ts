@@ -13,7 +13,7 @@ const contract = Buffer.from(
 /** Whether the page fits the screen, as a long word in a title once made it scroll sideways on phones. */
 const fitsTheScreen = "document.documentElement.scrollWidth <= Math.ceil(visualViewport.width)";
 
-test("a document is uploaded, listed, previewed and downloaded", async ({ page }) => {
+test("a document is uploaded, listed, previewed, downloaded, changed and deleted", async ({ page }) => {
   // Reruns against the same vault need names no earlier run used. The id is one long word on purpose.
   const id = `${Date.now()}${Math.round(Math.random() * 1e6)}`;
   const title = `Rental contract ${id}`;
@@ -70,4 +70,20 @@ test("a document is uploaded, listed, previewed and downloaded", async ({ page }
   await expect(card).toBeVisible();
   // The cover is decorative (the card names the document), so it has no role to find it by.
   await expect(card.locator("img")).toHaveJSProperty("complete", true);
+
+  // Its details change where they stand and are saved at once.
+  await card.click();
+  const renamed = `Lease ${id}`;
+  await page.getByLabel("Title").fill(renamed);
+  await page.getByLabel("Title").blur();
+  await expect(page.getByRole("heading", { name: renamed, level: 1 })).toBeAttached();
+  await page.reload();
+  await expect(page.getByLabel("Title")).toHaveValue(renamed);
+
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Delete document…" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("region", { name: "Notifications" })).toContainText("Document deleted");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("link", { name: new RegExp(id) })).toHaveCount(0);
 });

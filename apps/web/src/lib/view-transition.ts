@@ -93,12 +93,13 @@ function cardPicture(id: string): { card: HTMLElement; picture: HTMLElement } | 
 /**
  * Moves to another path of the app with the right transition: a document
  * grows out of its card and shrinks back into it, any other screen change
- * fades. The library keeps its scroll position under the screens.
+ * fades. `plain` fades always, as when the document was just deleted. The
+ * library keeps its scroll position under the screens.
  */
 export function useGo() {
   const navigate = useNavigate();
 
-  return function go(to: string): Promise<void> {
+  return function go(to: string, options: { plain?: boolean } = {}): Promise<void> {
     const target = new URL(to, location.href);
     const path = `${target.pathname}${target.search}${target.hash}`;
     const from = location.pathname;
@@ -108,6 +109,7 @@ export function useGo() {
     };
 
     if (target.pathname === from) return arrive();
+    if (options.plain) return transition(arrive, "page");
 
     const opening = documentPath.exec(target.pathname);
     if (opening && from === "/") {

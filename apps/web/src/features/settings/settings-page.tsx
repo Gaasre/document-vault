@@ -1,4 +1,9 @@
-import { MIN_PASSWORD_LENGTH, type PersonDetails, type SignInDetails } from "@document-vault/contract";
+import {
+  type DocType,
+  MIN_PASSWORD_LENGTH,
+  type PersonDetails,
+  type SignInDetails,
+} from "@document-vault/contract";
 import {
   ConfirmDialog,
   Dialog,
@@ -7,6 +12,7 @@ import {
   MenuItem,
   MenuSeparator,
   MoreIcon,
+  NameDialog,
   PlusIcon,
   Screen,
   SegmentedControl,
@@ -497,59 +503,127 @@ function SignInDialog(props: {
   );
 }
 
-function Types() {
-  const { types, add } = createTypes();
-  const [open, setOpen] = createSignal(false);
-  const form = createDialogForm();
+/** Which type dialog is open, and for which type. */
+type TypeDialog = { kind: "new" } | { kind: "rename" | "remove"; type: DocType } | undefined;
 
-  async function submit(element: HTMLFormElement) {
-    const name = String(new FormData(element).get("name") ?? "").trim();
-    if (!name) return form.fail("name", "Type a name first.");
-    if (await form.run(() => add(name), { CONFLICT: "name" })) {
-      showToast(`${name} was added`);
-      setOpen(false);
-    }
-  }
+function Types() {
+  const types = createTypes();
+  const [open, setOpen] = createSignal<TypeDialog>();
+  const close = () => setOpen(undefined);
+  const chosen = () => {
+    const now = open();
+    return now && now.kind !== "new" ? now.type : undefined;
+  };
 
   return (
     <>
       <ul class={styles.chips} aria-label="Types">
-        <For each={types()}>
+        <For each={types.types()} keyed={(type) => type.id}>
           {(type) => (
-            <li class={styles.chip} dir="auto">
-              {type.name}
+            <li>
+              <Menu
+                look="chip"
+                align="start"
+                label={`${type().name}, ${plural(types.count(type().id), "document")}`}
+                trigger={
+                  <>
+                    <span dir="auto">{type().name}</span>
+                    <small>{types.count(type().id)}</small>
+                  </>
+                }
+              >
+                <MenuItem onSelect={() => setOpen({ kind: "rename", type: type() })}>Rename</MenuItem>
+                <MenuSeparator />
+                <MenuItem destructive onSelect={() => setOpen({ kind: "remove", type: type() })}>
+                  Remove…
+                </MenuItem>
+              </Menu>
             </li>
           )}
         </For>
         <li>
-          <button type="button" class={styles.newChip} aria-label="New type" onClick={() => setOpen(true)}>
+          <button
+            type="button"
+            class={styles.newChip}
+            aria-label="New type"
+            onClick={() => setOpen({ kind: "new" })}
+          >
             <SmallPlusIcon />
           </button>
         </li>
       </ul>
-      <Dialog
-        open={open()}
-        onOpenChange={(next) => {
-          if (!next) form.clear();
-          setOpen(next);
-        }}
+      <NameDialog
+        open={open()?.kind === "new"}
+        onOpenChange={(next) => !next && close()}
         title="New type"
+        label="Type"
         submitLabel="Add type"
-        pending={form.pending()}
-        onSubmit={submit}
-      >
-        <FieldGroup surface="dialog" error={form.problem()?.message} attempt={form.attempt()}>
-          <TextField
-            label="Type"
-            name="name"
-            maxLength={40}
-            invalid={form.invalid("name")}
-            onInput={form.clear}
-          />
-        </FieldGroup>
-      </Dialog>
+        onSubmit={async (name) => {
+          await refused(types.add(name));
+          showToast(`${name} was added`);
+        }}
+      />
+      <Show when={chosen()} keyed>
+        {(type) => (
+          <Switch>
+            <Match when={open()?.kind === "rename"}>
+              <NameDialog
+                open
+                onOpenChange={(next) => !next && close()}
+                title={`Rename ${type.name}`}
+                label="Type"
+                submitLabel="Rename"
+                value={type.name}
+                onSubmit={async (name) => {
+                  if (name === type.name) return;
+                  await refused(types.rename(type.id, name));
+                  showToast("Saved");
+                }}
+              />
+            </Match>
+            {/* A type documents still have stays; the question says so instead of offering to remove it. */}
+            <Match when={open()?.kind === "remove" && types.count(type.id) > 0}>
+              <Dialog
+                open
+                notice
+                onOpenChange={(next) => !next && close()}
+                title={`${type.name} is still in use`}
+                description={`${plural(types.count(type.id), "document")} ${types.count(type.id) === 1 ? "has" : "have"} this type. Give ${types.count(type.id) === 1 ? "it" : "them"} another type first.`}
+                submitLabel="OK"
+                onSubmit={close}
+              />
+            </Match>
+            <Match when={open()?.kind === "remove"}>
+              <ConfirmDialog
+                open
+                onOpenChange={(next) => !next && close()}
+                title={`Remove ${type.name}?`}
+                description="No document has this type, so nothing else changes."
+                cancelLabel="Keep"
+                confirmLabel="Remove"
+                pendingLabel="Removing"
+                onConfirm={() => confirmed(() => types.remove(type.id), `${type.name} was removed`)}
+              />
+            </Match>
+          </Switch>
+        )}
+      </Show>
     </>
   );
+}
+
+/** Lets a change's refusal show in a dialog, in the words people read elsewhere. */
+async function refused(change: Promise<unknown>): Promise<void> {
+  try {
+    await change;
+  } catch (error) {
+    throw new Error(errorMessage(error));
+  }
+}
+
+/** "1 document", "3 documents". */
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 function Appearance() {

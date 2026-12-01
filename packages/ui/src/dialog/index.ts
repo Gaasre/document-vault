@@ -1,1 +1,8 @@
-export { ConfirmDialog, type ConfirmDialogProps, Dialog, type DialogProps } from "./dialog";
+export {
+  ConfirmDialog,
+  type ConfirmDialogProps,
+  Dialog,
+  type DialogProps,
+  NameDialog,
+  type NameDialogProps,
+} from "./dialog";

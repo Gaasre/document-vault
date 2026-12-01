@@ -10,9 +10,12 @@ const contract = Buffer.from(
   ]),
 );
 
+/** Whether the page fits the screen, as a long word in a title once made it scroll sideways on phones. */
+const fitsTheScreen = "document.documentElement.scrollWidth <= Math.ceil(visualViewport.width)";
+
 test("a document is uploaded, previewed, downloaded and listed", async ({ page }) => {
-  // Reruns against the same vault need names no earlier run used.
-  const id = `${Date.now()}-${Math.round(Math.random() * 1e6)}`;
+  // Reruns against the same vault need names no earlier run used. The id is one long word on purpose.
+  const id = `${Date.now()}${Math.round(Math.random() * 1e6)}`;
   const title = `Rental contract ${id}`;
   const person = `Flat ${id}`;
 
@@ -36,6 +39,7 @@ test("a document is uploaded, previewed, downloaded and listed", async ({ page }
 
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]+$/);
+  expect(await page.evaluate(fitsTheScreen)).toBe(true);
   // The vault makes the page images in the background; the page shows them when they are ready.
   for (const number of [1, 2]) {
     const image = page.getByRole("img", { name: `rental-contract.pdf, page ${number} of 2` });
@@ -55,6 +59,7 @@ test("a document is uploaded, previewed, downloaded and listed", async ({ page }
   await page.getByRole("link", { name: "← Library" }).click();
   const card = page.getByRole("link", { name: new RegExp(title) });
   await expect(card).toBeVisible();
+  expect(await page.evaluate(fitsTheScreen)).toBe(true);
   // The cover is decorative (the card names the document), so it has no role to find it by.
   await expect(card.locator("img")).toHaveJSProperty("complete", true);
 });

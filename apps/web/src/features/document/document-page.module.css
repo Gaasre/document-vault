@@ -1,6 +1,8 @@
 @layer app {
   .page {
     display: grid;
+    /* Tracks never grow past the page, so a long word wraps instead of widening it. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-6);
     max-width: 52rem;
     margin-inline: auto;
@@ -26,16 +28,20 @@
   .missing {
     display: grid;
     gap: var(--space-3);
+    overflow-wrap: anywhere;
   }
 
   .document {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-10);
   }
 
   .header {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
+    overflow-wrap: anywhere;
   }
 
   .title {
@@ -73,6 +79,7 @@
 
   .file {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
   }
 

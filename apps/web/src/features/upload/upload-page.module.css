@@ -1,6 +1,8 @@
 @layer app {
   .page {
     display: grid;
+    /* Tracks never grow past the page, so a long file name wraps instead of widening it. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-6);
     max-width: 40rem;
     margin-inline: auto;
@@ -25,11 +27,13 @@
 
   .form {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-8);
   }
 
   .section {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
   }
 
@@ -38,12 +42,14 @@
   }
 
   .plainList {
+    overflow-wrap: anywhere;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
   .problem {
+    overflow-wrap: anywhere;
     color: var(--color-danger);
     font-size: var(--text-sm);
   }

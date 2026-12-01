@@ -2,6 +2,7 @@ import { createAuthGuards } from "./modules/accounts/accounts.guards";
 import { createAccountsRouter } from "./modules/accounts/accounts.router";
 import type { AccountsDeps } from "./modules/accounts/accounts.service";
 import { createDocTypesRouter } from "./modules/doc-types/doc-types.router";
+import type { DocTypesDeps } from "./modules/doc-types/doc-types.service";
 import { createDocumentsRouter } from "./modules/documents/documents.router";
 import type { DocumentsDeps } from "./modules/documents/documents.service";
 import { createPersonsRouter } from "./modules/persons/persons.router";
@@ -13,6 +14,7 @@ export interface RouterDeps {
   db: Db;
   system: SystemDeps;
   accounts: AccountsDeps;
+  docTypes: DocTypesDeps;
   documents: DocumentsDeps;
 }
 
@@ -24,7 +26,7 @@ export function createRouter(deps: RouterDeps) {
     system: createSystemRouter(deps.system),
     ...createAccountsRouter(deps.accounts, guards),
     ...createPersonsRouter({ db: deps.db }, guards),
-    ...createDocTypesRouter({ db: deps.db }, guards),
+    ...createDocTypesRouter(deps.docTypes, guards),
     ...createDocumentsRouter(deps.documents, guards),
   });
 }

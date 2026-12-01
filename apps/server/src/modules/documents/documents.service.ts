@@ -2,11 +2,13 @@ import { mkdir, open, readdir, rename, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   type Document,
+  type DocumentChanges,
   type DocumentFacets,
   type DocumentFile,
   type DocumentFilter,
   type DocumentSummary,
   foldName,
+  MAX_FILES_PER_DOCUMENT,
   type NewDocument,
   type UploadedFile,
 } from "@document-vault/contract";
@@ -23,8 +25,11 @@ import {
   countDocumentsBy,
   countSearchEntries,
   type DocumentRow,
+  deleteDocumentRow,
   deleteFileRow,
-  documentRowsOfPerson,
+  deleteSearchEntry,
+  deleteUnusedTags,
+  documentRowsWith,
   type FileRow,
   filesOfDocuments,
   fileTextsOfDocuments,
@@ -38,10 +43,13 @@ import {
   linkTag,
   listTagNames,
   saveFileText,
+  setFilePositions,
   setPreviewState,
   setTextStatus,
   tagsOfDocuments,
   unattachedFilesBefore,
+  unlinkTags,
+  updateDocumentRow,
   upsertTag,
   writeSearchEntry,
 } from "./documents.repo";
@@ -53,11 +61,14 @@ import { matchExpression, normalizeText, searchTerms, snippetOf } from "./search
  * uploaded on its own and kept unattached, then one call saves the document
  * with its details and claims the uploads in order. Uploads no document
  * claims are removed after a day. Previews are made and the text inside files
- * is read in the background.
+ * is read in the background. A saved document's details change in place, its
+ * files can be added, reordered and removed, and deleting it removes its
+ * files' bytes too: there is no bin.
  *
  * Every document has an entry in the search index (ADR 11), rewritten whenever
- * its details, its person's name or the text of its files change, so its
- * details are found at once and its files' text once it has been read.
+ * its details, its files, its person's or type's name or the text of its files
+ * change, so its details are found at once and its files' text once it has
+ * been read.
  */
 
 export interface DocumentsDeps {
@@ -80,8 +91,18 @@ export class UploadRefused extends Error {
   }
 }
 
+export type DocumentErrorReason =
+  | "document-not-found"
+  | "person-not-found"
+  | "type-not-found"
+  | "files-not-found"
+  | "file-not-found"
+  | "too-many-files"
+  | "files-changed"
+  | "last-file";
+
 export class DocumentError extends Error {
-  constructor(readonly reason: "person-not-found" | "type-not-found" | "files-not-found") {
+  constructor(readonly reason: DocumentErrorReason) {
     super(reason);
     this.name = "DocumentError";
   }
@@ -176,10 +197,7 @@ export function createDocument(deps: DocumentsDeps, memberId: string, input: New
   inTransaction(deps.db, () => {
     if (!findPerson(deps, input.personId)) throw new DocumentError("person-not-found");
     if (!findDocType(deps, input.typeId)) throw new DocumentError("type-not-found");
-    const uploads = new Map(
-      findUnattachedFiles(deps.db, input.fileIds, memberId).map((row) => [row.id, row]),
-    );
-    if (uploads.size !== input.fileIds.length) throw new DocumentError("files-not-found");
+    const uploads = claimableUploads(deps, memberId, input.fileIds);
 
     const now = new Date();
     const row: DocumentRow = {
@@ -193,22 +211,101 @@ export function createDocument(deps: DocumentsDeps, memberId: string, input: New
       updatedAt: now,
     };
     insertDocument(deps.db, row);
-    for (const tag of input.tags) linkTag(deps.db, id, upsertTag(deps.db, tag, foldName(tag)));
-    input.fileIds.forEach((fileId, position) => {
-      const processed = isPreviewable(uploads.get(fileId)?.mediaType ?? "");
-      const status = processed ? "pending" : "none";
-      attachFile(deps.db, fileId, { documentId: id, position, previewStatus: status, textStatus: status });
-      if (processed) {
-        deps.jobs.enqueue("preview", fileId);
-        deps.jobs.enqueue("text", fileId);
-      }
-    });
+    linkTags(deps, id, input.tags);
+    attachUploads(deps, id, uploads, 0);
     indexDocument(deps, row);
   });
+  return savedDocument(deps, id);
+}
 
-  const created = getDocument(deps, id);
-  if (!created) throw new Error(`document ${id} is missing right after it was saved`);
-  return created;
+/**
+ * Changes a document's details: only those given, a null date clearing it
+ * and tags replacing the ones it had.
+ */
+export function updateDocument(deps: DocumentsDeps, id: string, changes: DocumentChanges): Document {
+  inTransaction(deps.db, () => {
+    const row = existingDocument(deps, id);
+    if (changes.personId !== undefined && !findPerson(deps, changes.personId)) {
+      throw new DocumentError("person-not-found");
+    }
+    if (changes.typeId !== undefined && !findDocType(deps, changes.typeId)) {
+      throw new DocumentError("type-not-found");
+    }
+    if (changes.tags !== undefined) {
+      unlinkTags(deps.db, id);
+      linkTags(deps, id, changes.tags);
+      deleteUnusedTags(deps.db);
+    }
+    documentChanged(deps, {
+      ...row,
+      title: changes.title ?? row.title,
+      personId: changes.personId ?? row.personId,
+      typeId: changes.typeId ?? row.typeId,
+      date: changes.date === undefined ? row.date : changes.date,
+    });
+  });
+  return savedDocument(deps, id);
+}
+
+/** Adds this member's uploads after the files the document has, in the order given. */
+export function addFiles(deps: DocumentsDeps, memberId: string, id: string, fileIds: string[]): Document {
+  inTransaction(deps.db, () => {
+    const row = existingDocument(deps, id);
+    const count = filesOfDocuments(deps.db, [id]).length;
+    if (count + fileIds.length > MAX_FILES_PER_DOCUMENT) throw new DocumentError("too-many-files");
+    attachUploads(deps, id, claimableUploads(deps, memberId, fileIds), count);
+    documentChanged(deps, row);
+  });
+  return savedDocument(deps, id);
+}
+
+/** Puts a document's files in the order given, which must name each of them. */
+export function reorderFiles(deps: DocumentsDeps, id: string, fileIds: string[]): Document {
+  inTransaction(deps.db, () => {
+    const row = existingDocument(deps, id);
+    const current = new Set(filesOfDocuments(deps.db, [id]).map((file) => file.id));
+    if (fileIds.length !== current.size || !fileIds.every((fileId) => current.has(fileId))) {
+      throw new DocumentError("files-changed");
+    }
+    setFilePositions(deps.db, fileIds);
+    documentChanged(deps, row);
+  });
+  return savedDocument(deps, id);
+}
+
+/** Deletes one file of a document, with its text and its bytes. A document keeps at least one file. */
+export async function removeFile(deps: DocumentsDeps, id: string, fileId: string): Promise<Document> {
+  inTransaction(deps.db, () => {
+    const row = existingDocument(deps, id);
+    const files = filesOfDocuments(deps.db, [id]);
+    if (!files.some((file) => file.id === fileId)) throw new DocumentError("file-not-found");
+    if (files.length === 1) throw new DocumentError("last-file");
+    deleteFileRow(deps.db, fileId);
+    setFilePositions(
+      deps.db,
+      files.flatMap((file) => (file.id === fileId ? [] : [file.id])),
+    );
+    documentChanged(deps, row);
+  });
+  await removeFileBytes(deps, fileId);
+  return savedDocument(deps, id);
+}
+
+/**
+ * Deletes a document for everyone: its details, its search entry, its files
+ * and their bytes. The rows go first, in one transaction, so the document is
+ * gone at once and nothing points at bytes that no longer exist.
+ */
+export async function removeDocument(deps: DocumentsDeps, id: string): Promise<void> {
+  const files = inTransaction(deps.db, () => {
+    existingDocument(deps, id);
+    const files = filesOfDocuments(deps.db, [id]);
+    deleteSearchEntry(deps.db, id);
+    deleteDocumentRow(deps.db, id);
+    deleteUnusedTags(deps.db);
+    return files;
+  });
+  for (const file of files) await removeFileBytes(deps, file.id);
 }
 
 export function getDocument(deps: DocumentsDeps, id: string): Document | undefined {
@@ -316,12 +413,13 @@ export function findFileToProcess(
   return { id: row.id, mediaType: row.mediaType, path: deps.storage.originalPath(row.id) };
 }
 
+/** Keeps a file's preview state; false when the file was removed meanwhile. */
 export function recordPreview(
   deps: DocumentsDeps,
   fileId: string,
   result: { status: "ready"; pages: number } | { status: "failed" },
-): void {
-  setPreviewState(deps.db, fileId, {
+): boolean {
+  return setPreviewState(deps.db, fileId, {
     previewStatus: result.status,
     pageCount: result.status === "ready" ? result.pages : 0,
   });
@@ -343,10 +441,13 @@ export function recordText(
   });
 }
 
-/** Rewrites the search entries of a person's documents, as after they were renamed. */
-export function reindexDocumentsOf(deps: DocumentsDeps, personId: string): void {
+/** Rewrites the search entries of a person's or a type's documents, as after either was renamed. */
+export function reindexDocumentsWith(
+  deps: DocumentsDeps,
+  by: { personId: string } | { typeId: string },
+): void {
   inTransaction(deps.db, () => {
-    for (const row of documentRowsOfPerson(deps.db, personId)) indexDocument(deps, row);
+    for (const row of documentRowsWith(deps.db, by)) indexDocument(deps, row);
   });
 }
 
@@ -393,6 +494,71 @@ export function cleanFileName(raw: string): string {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this removes.
   const printable = lastPart.replace(/[\u0000-\u001f\u007f]/g, "").trim();
   return [...printable].slice(0, 255).join("");
+}
+
+/** The document's row; throws when it is no longer in the vault. */
+function existingDocument(deps: DocumentsDeps, id: string): DocumentRow {
+  const row = findDocumentRow(deps.db, id);
+  if (!row) throw new DocumentError("document-not-found");
+  return row;
+}
+
+/** A document just written; missing would be a bug. */
+function savedDocument(deps: DocumentsDeps, id: string): Document {
+  const saved = getDocument(deps, id);
+  if (!saved) throw new Error(`document ${id} is missing right after it was saved`);
+  return saved;
+}
+
+/**
+ * Saves the document's details, marked as changed now, and rewrites its
+ * search entry. Runs inside the caller's transaction.
+ */
+function documentChanged(deps: DocumentsDeps, row: DocumentRow): void {
+  const changed = { ...row, updatedAt: new Date() };
+  updateDocumentRow(deps.db, changed);
+  indexDocument(deps, changed);
+}
+
+function linkTags(deps: DocumentsDeps, documentId: string, tags: readonly string[]): void {
+  for (const tag of tags) linkTag(deps.db, documentId, upsertTag(deps.db, tag, foldName(tag)));
+}
+
+/** This member's uploads with these ids, in the order given; throws when one is no longer there to claim. */
+function claimableUploads(deps: DocumentsDeps, memberId: string, ids: readonly string[]): FileRow[] {
+  const uploads = new Map(findUnattachedFiles(deps.db, ids, memberId).map((row) => [row.id, row]));
+  return ids.map((id) => {
+    const upload = uploads.get(id);
+    if (!upload) throw new DocumentError("files-not-found");
+    return upload;
+  });
+}
+
+/**
+ * Makes uploads files of a document, placed from `start` on. PDFs and photos
+ * get a job that makes their previews and one that reads their text.
+ */
+function attachUploads(deps: DocumentsDeps, documentId: string, uploads: readonly FileRow[], start: number) {
+  uploads.forEach((upload, index) => {
+    const processed = isPreviewable(upload.mediaType);
+    const status = processed ? "pending" : "none";
+    attachFile(deps.db, upload.id, {
+      documentId,
+      position: start + index,
+      previewStatus: status,
+      textStatus: status,
+    });
+    if (processed) {
+      deps.jobs.enqueue("preview", upload.id);
+      deps.jobs.enqueue("text", upload.id);
+    }
+  });
+}
+
+/** Deletes a file's original and its previews from the data folder. */
+async function removeFileBytes(deps: DocumentsDeps, fileId: string): Promise<void> {
+  await rm(deps.storage.originalPath(fileId), { force: true });
+  await rm(deps.storage.derivedDir(fileId), { recursive: true, force: true });
 }
 
 /** The search for words and the filters, as the repo takes them, and the searched words. */

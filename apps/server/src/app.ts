@@ -15,7 +15,7 @@ import { documentsRoutes } from "./modules/documents/documents.routes";
 import {
   type DocumentsDeps,
   rebuildSearchIndexIfStale,
-  reindexDocumentsOf,
+  reindexDocumentsWith,
   removeStaleUploads,
 } from "./modules/documents/documents.service";
 import { createJobQueue, createWorker } from "./modules/jobs/jobs.service";
@@ -94,11 +94,15 @@ export function createApp(deps: AppDeps): Vault {
   const storage = createStorage(deps.dataDir);
   const jobs = createJobQueue(deps.db);
   const documents: DocumentsDeps = { db: deps.db, storage, jobs, maxUploadBytes: deps.maxUploadBytes };
-  // A person's name is in their documents' search entries.
+  // A person's and a type's names are in their documents' search entries.
   const accounts = {
     db: deps.db,
     auth,
-    onRename: (personId: string) => reindexDocumentsOf(documents, personId),
+    onRename: (personId: string) => reindexDocumentsWith(documents, { personId }),
+  };
+  const docTypes = {
+    db: deps.db,
+    onRename: (typeId: string) => reindexDocumentsWith(documents, { typeId }),
   };
   const worker = createWorker({
     queue: jobs,
@@ -112,6 +116,7 @@ export function createApp(deps: AppDeps): Vault {
     db: deps.db,
     system: { version: deps.version, maxUploadBytes: deps.maxUploadBytes },
     accounts,
+    docTypes,
     documents,
   });
   const rpcHandler = new RPCHandler(router, {

@@ -9,6 +9,7 @@ import {
   isNull,
   like,
   lt,
+  notInArray,
   type SQL,
   sql,
 } from "drizzle-orm";
@@ -35,8 +36,20 @@ export function allDocumentRows(db: Db): DocumentRow[] {
   return db.select().from(document).all();
 }
 
-export function documentRowsOfPerson(db: Db, personId: string): DocumentRow[] {
-  return db.select().from(document).where(eq(document.personId, personId)).all();
+/** The documents of one person or of one type. */
+export function documentRowsWith(db: Db, by: { personId: string } | { typeId: string }): DocumentRow[] {
+  const where = "personId" in by ? eq(document.personId, by.personId) : eq(document.typeId, by.typeId);
+  return db.select().from(document).where(where).all();
+}
+
+/** Saves a document's details over the ones it had. */
+export function updateDocumentRow(db: Db, row: DocumentRow): void {
+  db.update(document).set(row).where(eq(document.id, row.id)).run();
+}
+
+/** Deletes a document; its files, their text and its tag links go with it. */
+export function deleteDocumentRow(db: Db, id: string): void {
+  db.delete(document).where(eq(document.id, id)).run();
 }
 
 export function countDocuments(db: Db): number {
@@ -169,6 +182,10 @@ export function writeSearchEntry(db: Db, entry: SearchEntry): void {
   db.insert(documentSearch).values(entry).run();
 }
 
+export function deleteSearchEntry(db: Db, documentId: string): void {
+  db.delete(documentSearch).where(eq(documentSearch.documentId, documentId)).run();
+}
+
 export function clearSearchIndex(db: Db): void {
   db.delete(documentSearch).run();
 }
@@ -195,6 +212,17 @@ export function upsertTag(db: Db, name: string, nameKey: string): string {
 
 export function linkTag(db: Db, documentId: string, tagId: string): void {
   db.insert(documentTag).values({ documentId, tagId }).onConflictDoNothing().run();
+}
+
+export function unlinkTags(db: Db, documentId: string): void {
+  db.delete(documentTag).where(eq(documentTag.documentId, documentId)).run();
+}
+
+/** Deletes the tags no document has any more, so they are no longer suggested. */
+export function deleteUnusedTags(db: Db): void {
+  db.delete(tag)
+    .where(notInArray(tag.id, db.select({ id: documentTag.tagId }).from(documentTag)))
+    .run();
 }
 
 export function tagsOfDocuments(
@@ -257,8 +285,16 @@ export function filesOfDocuments(db: Db, documentIds: readonly string[]): FileRo
     .all();
 }
 
-export function setPreviewState(db: Db, id: string, state: PreviewState): void {
-  db.update(file).set(state).where(eq(file.id, id)).run();
+/** Puts files in this order, the first at position 0. */
+export function setFilePositions(db: Db, ids: readonly string[]): void {
+  ids.forEach((id, position) => {
+    db.update(file).set({ position }).where(eq(file.id, id)).run();
+  });
+}
+
+/** Records a file's preview; false when the file is gone. */
+export function setPreviewState(db: Db, id: string, state: PreviewState): boolean {
+  return db.update(file).set(state).where(eq(file.id, id)).returning({ id: file.id }).get() !== undefined;
 }
 
 export function setTextStatus(db: Db, id: string, textStatus: TextStatus): void {

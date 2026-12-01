@@ -83,7 +83,7 @@ Modules talk to each other only through services. Wiring is plain function argum
 
 The API is written once, in `packages/contract`, as an oRPC contract with Zod schemas. The server implements it and the web app calls it through a typed client, so a renamed field breaks the build, not production. Errors are typed in the contract (`NOT_FOUND`, `CONFLICT`, `FORBIDDEN`, `PAYLOAD_TOO_LARGE`).
 
-Procedure groups: `system`, `setup`, `me`, `persons`, `people` (the admin's People list), `types`, `tags` and `documents`. Documents can be listed, searched and filtered (a page at a time by cursor), counted per filter value (`documents.facets`), read and created; editing and deleting arrive with their own feature. Every call carries oRPC's `x-csrf-token` header, which a cross-site form cannot send, and the server refuses calls without it.
+Procedure groups: `system`, `setup`, `me`, `persons`, `people` (the admin's People list), `types`, `tags` and `documents`. Documents can be listed, searched and filtered (a page at a time by cursor), counted per filter value (`documents.facets`), read, created, edited one detail at a time (`documents.update`), given more files, reordered and trimmed (`addFiles`, `reorderFiles`, `removeFile`) and deleted (`documents.remove`). Types can be renamed, and removed once no document has them. Every call carries oRPC's `x-csrf-token` header, which a cross-site form cannot send, and the server refuses calls without it.
 
 Bytes do not go through oRPC. Plain Hono routes handle them, because `<img>` tags, caching, range requests and upload progress need ordinary HTTP:
 
@@ -146,7 +146,7 @@ All app data lives under one mounted folder:
 └─ staging/<id>          Uploads still arriving
 ```
 
-Files on disk are named by id only. The database plus `originals/` is everything that cannot be rebuilt. An upload is written to `staging/`, synced to disk and moved into `originals/` once complete, with a `file` row that belongs to no document yet. Saving a document only updates rows, so nothing moves on disk at that moment. Uploads no document claims within a day are removed, row and bytes, and so are pieces of uploads a restart cut off.
+Files on disk are named by id only. The database plus `originals/` is everything that cannot be rebuilt. An upload is written to `staging/`, synced to disk and moved into `originals/` once complete, with a `file` row that belongs to no document yet. Saving a document only updates rows, so nothing moves on disk at that moment. Uploads no document claims within a day are removed, row and bytes, and so are pieces of uploads a restart cut off. Deleting a document or one of its files removes the rows first, in one transaction, then the original and its previews: there is no bin.
 
 ## Processing and search
 

@@ -21,6 +21,15 @@ export function openDatabase(path: string): Db {
   return drizzle({ client: sqlite });
 }
 
+/**
+ * Runs fn as one SQLite transaction: every write in it lands, or none does.
+ * Repos keep using the same connection inside it. Bun's SQLite is synchronous,
+ * so fn must not await anything.
+ */
+export function inTransaction<T>(db: Db, fn: () => T): T {
+  return db.$client.transaction(fn)();
+}
+
 export interface MigrateOptions {
   /** Folder of SQL migrations written by drizzle-kit. */
   migrationsFolder: string;

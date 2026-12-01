@@ -14,9 +14,13 @@ describe("health check", () => {
 });
 
 describe("system.info", () => {
-  test("returns the app name and version through the typed client", async () => {
-    const { client } = createTestApp({ version: "1.2.3" });
-    expect(await client.system.info()).toEqual({ name: "Document Vault", version: "1.2.3" });
+  test("returns the app name, version and upload limit through the typed client", async () => {
+    const { client } = createTestApp({ version: "1.2.3", maxUploadBytes: 1000 });
+    expect(await client.system.info()).toEqual({
+      name: "Document Vault",
+      version: "1.2.3",
+      maxUploadBytes: 1000,
+    });
   });
 });
 

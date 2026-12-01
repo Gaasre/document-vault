@@ -63,6 +63,11 @@ export async function findSignedInMember(
   return { member: toMember(result.response.user), setCookies: result.headers.getSetCookie() };
 }
 
+/** The name of the member with this id, or undefined once their account is removed. */
+export function findMemberName(deps: Pick<AccountsDeps, "db">, id: string): string | undefined {
+  return findUserById(deps.db, id)?.name;
+}
+
 export function listMembers(deps: AccountsDeps): Member[] {
   return listUsers(deps.db).map(toMember);
 }

@@ -1,11 +1,15 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ApiClient, NewAccount } from "@document-vault/contract";
+import { type ApiClient, fileUrls, type NewAccount, type UploadedFile } from "@document-vault/contract";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { SimpleCsrfProtectionLinkPlugin } from "@orpc/client/plugins";
 import { type AppDeps, createApp } from "../app";
 import { migrateDatabase, openDatabase } from "../platform/db";
 import { silentLogger } from "../platform/logger";
+import { fakePreviewTools } from "./fake-preview-tools";
 
 export const MIGRATIONS_FOLDER = fileURLToPath(new URL("../../migrations", import.meta.url));
 
@@ -22,6 +26,12 @@ export const testMember: NewAccount = {
   password: "erikas long passphrase",
 };
 
+/** Every test app's data folder, removed when the test run ends. */
+const dataDirs: string[] = [];
+process.once("exit", () => {
+  for (const dir of dataDirs) rmSync(dir, { recursive: true, force: true });
+});
+
 /** Where requests come from unless a test says otherwise: the server's own machine. */
 const LOCAL_ORIGIN = "http://localhost:8080";
 
@@ -36,17 +46,23 @@ export interface RequestOptions {
 
 /**
  * The server's main test seam: a real app on a real, migrated SQLite database
- * (in memory), and the same typed client the web app uses, calling it
- * in-process with no network.
+ * (in memory) and a temporary data folder, and the same typed client the web
+ * app uses, calling it in-process with no network. Background jobs run only
+ * when a test calls `runJobs()`.
  */
 export function createTestApp(overrides: Partial<AppDeps> = {}) {
   const db = openDatabase(":memory:");
   migrateDatabase(db, { migrationsFolder: MIGRATIONS_FOLDER });
+  const dataDir = mkdtempSync(join(tmpdir(), "vault-test-"));
+  dataDirs.push(dataDir);
 
-  const app = createApp({
+  const { app, background } = createApp({
     version: "0.0.0-test",
     logger: silentLogger,
     db,
+    dataDir,
+    maxUploadBytes: 95 * 1024 * 1024,
+    previewTools: fakePreviewTools(),
     authSecret: "test-secret-that-is-long-enough-for-better-auth",
     allowedOrigins: [],
     trustProxy: undefined,
@@ -112,10 +128,39 @@ export function createTestApp(overrides: Partial<AppDeps> = {}) {
     return { admin, member, memberSession: await signIn(testMember.email, testMember.password) };
   }
 
+  /** Sends one file to the upload route, as the web app does. */
+  function upload(cookie: string | undefined, bytes: Uint8Array | string, name: string) {
+    return request(fileUrls.upload(name), {
+      method: "PUT",
+      headers: cookie ? { cookie } : {},
+      body: bytes,
+    });
+  }
+
+  /** Uploads a file that must be accepted, and returns what the server answered. */
+  async function uploadFile(cookie: string, bytes: Uint8Array | string, name: string): Promise<UploadedFile> {
+    const response = await upload(cookie, bytes, name);
+    if (response.status !== 201)
+      throw new Error(`upload failed with ${response.status}: ${await response.text()}`);
+    return (await response.json()) as UploadedFile;
+  }
+
+  /** Fetches a byte route, signed in with the cookie. */
+  function get(cookie: string | undefined, path: string, headers: Record<string, string> = {}) {
+    return request(path, { headers: cookie ? { cookie, ...headers } : headers });
+  }
+
   return {
     app,
+    background,
     db,
+    dataDir,
     request,
+    upload,
+    uploadFile,
+    get,
+    /** Runs the background jobs that are due, such as previews. */
+    runJobs: (now?: number) => background.runJobs(now),
     client: clientWith(),
     clientWith,
     signInRequest,

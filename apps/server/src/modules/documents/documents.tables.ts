@@ -1,0 +1,88 @@
+import { sql } from "drizzle-orm";
+import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { user } from "../accounts/accounts.tables";
+import { docType } from "../doc-types/doc-types.tables";
+import { person } from "../persons/persons.tables";
+
+/**
+ * Documents, their files and their tags. The foreign keys reach into the
+ * persons, types and accounts modules' tables so the database itself keeps
+ * them consistent; the code still goes through those modules' services.
+ */
+
+const time = (name: string) => integer(name, { mode: "timestamp_ms" });
+
+export const PREVIEW_STATUSES = ["pending", "ready", "failed", "none"] as const;
+
+export const document = sqliteTable(
+  "document",
+  {
+    id: text("id").primaryKey(),
+    title: text("title").notNull(),
+    /** A person or a type in use cannot be deleted. */
+    personId: text("person_id")
+      .notNull()
+      .references(() => person.id, { onDelete: "restrict" }),
+    typeId: text("type_id")
+      .notNull()
+      .references(() => docType.id, { onDelete: "restrict" }),
+    /** The document's own calendar date, as YYYY-MM-DD, when it has one. */
+    date: text("date"),
+    /** Documents belong to the household: removing the account that added one keeps it. */
+    addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: time("created_at").notNull(),
+    updatedAt: time("updated_at").notNull(),
+  },
+  (table) => [index("document_person_idx").on(table.personId), index("document_type_idx").on(table.typeId)],
+);
+
+/** A free word or two that groups documents across types. */
+export const tag = sqliteTable("tag", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  /** The name folded for comparing, so "Tax 2025" and "tax 2025" are one tag. */
+  nameKey: text("name_key").notNull().unique(),
+});
+
+export const documentTag = sqliteTable(
+  "document_tag",
+  {
+    documentId: text("document_id")
+      .notNull()
+      .references(() => document.id, { onDelete: "cascade" }),
+    tagId: text("tag_id")
+      .notNull()
+      .references(() => tag.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.documentId, table.tagId] }),
+    index("document_tag_tag_idx").on(table.tagId),
+  ],
+);
+
+/**
+ * One uploaded file. Its bytes live in the data folder under its id (see
+ * platform/storage.ts). Until a document claims it, `document_id` is null;
+ * such uploads are removed after a day.
+ */
+export const file = sqliteTable(
+  "file",
+  {
+    id: text("id").primaryKey(),
+    documentId: text("document_id").references(() => document.id, { onDelete: "cascade" }),
+    /** Where the file sits in its document, from 0. */
+    position: integer("position").notNull().default(0),
+    name: text("name").notNull(),
+    size: integer("size").notNull(),
+    mediaType: text("media_type").notNull(),
+    sha256: text("sha256").notNull(),
+    previewStatus: text("preview_status", { enum: PREVIEW_STATUSES }).notNull().default("none"),
+    pageCount: integer("page_count").notNull().default(0),
+    uploadedBy: text("uploaded_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: time("created_at").notNull(),
+  },
+  (table) => [
+    index("file_document_idx").on(table.documentId, table.position),
+    index("file_unattached_idx").on(table.createdAt).where(sql`document_id IS NULL`),
+  ],
+);

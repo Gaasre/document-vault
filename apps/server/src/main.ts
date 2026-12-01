@@ -5,6 +5,7 @@ import { type Config, ConfigError, loadConfig } from "./config";
 import { ensureWritableDataDir } from "./platform/data-dir";
 import { migrateDatabase, openDatabase } from "./platform/db";
 import { createLogger } from "./platform/logger";
+import { createPreviewTools, missingPreviewTools } from "./platform/preview-tools";
 import { loadOrCreateSecret } from "./platform/secret";
 
 const config = loadOrExit();
@@ -26,10 +27,18 @@ try {
 
 const authSecret = await loadOrCreateSecret(config.dataDir).catch(exitWith("The auth secret is not usable"));
 
-const app = createApp({
+const missingTools = missingPreviewTools();
+if (missingTools.length > 0) {
+  logger.warn("previews will fail until these tools are installed", { missing: missingTools });
+}
+
+const { app, background } = createApp({
   version: config.version,
   logger,
   db,
+  dataDir: config.dataDir,
+  maxUploadBytes: config.maxUploadBytes,
+  previewTools: createPreviewTools(),
   authSecret,
   allowedOrigins: allowedOrigins(config),
   trustProxy: config.trustProxy,
@@ -38,8 +47,12 @@ const app = createApp({
 
 const server = Bun.serve({
   port: config.port,
+  // Bun refuses bodies over 128 MB by default; the upload route enforces the vault's own limit.
+  maxRequestBodySize: config.maxUploadBytes + 1024 * 1024,
   fetch: (request, server) => app.fetch(request, { socketAddress: server.requestIP(request)?.address }),
 });
+
+background.start();
 
 logger.info("Document Vault is listening", {
   port: server.port,
@@ -52,6 +65,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, async () => {
     logger.info("shutting down", { signal });
     await server.stop();
+    await background.stop();
     db.$client.close();
     process.exit(0);
   });

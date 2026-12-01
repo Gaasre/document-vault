@@ -23,6 +23,10 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    setupFiles: ["./src/test/setup.ts"],
+    // ui-sdk reaches the app through packages/ui, so the Solid plugin does not see it as
+    // a Solid library; inlining it gives its components the browser build of Solid.
+    server: { deps: { inline: [/@ui-sdk\/solid/] } },
     css: { modules: { classNameStrategy: "stable" } },
   },
 });

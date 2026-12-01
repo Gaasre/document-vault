@@ -15,7 +15,7 @@ test("the web app loads under the strict security policy and reaches the API", a
 
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "Document Vault" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
   await expect(page.getByText(/^Server version /)).toBeVisible();
   expect(errors).toEqual([]);
 });

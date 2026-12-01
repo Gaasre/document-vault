@@ -1,0 +1,40 @@
+@layer app {
+  .page {
+    display: grid;
+    min-height: 100dvh;
+    place-items: center;
+    padding: var(--space-8) var(--page-gutter);
+  }
+
+  .card {
+    display: grid;
+    gap: var(--space-6);
+    width: min(26rem, 100%);
+    padding: var(--space-8) var(--space-6);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-raised);
+  }
+
+  .heading {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .title {
+    font-family: var(--font-display);
+    font-size: var(--text-2xl);
+    line-height: var(--leading-tight);
+  }
+
+  .intro,
+  .hint {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .form {
+    display: grid;
+    gap: var(--space-4);
+  }
+}

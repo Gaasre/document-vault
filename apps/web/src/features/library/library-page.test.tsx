@@ -14,7 +14,7 @@ describe("LibraryPage", () => {
 
   test("shows the server version once the API answers", async () => {
     render(() => <LibraryPage />);
-    expect(screen.getByRole("heading", { name: "Document Vault" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Library" })).toBeTruthy();
     expect(await screen.findByText("Server version 1.2.3")).toBeTruthy();
   });
 });

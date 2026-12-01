@@ -7,15 +7,19 @@
   "scripts": {
     "dev": "bun --watch src/main.ts",
     "start": "bun src/main.ts",
-    "test": "bun test"
+    "test": "bun test",
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "@document-vault/contract": "workspace:*",
     "@orpc/server": "1.17.3",
+    "better-auth": "1.7.29",
+    "drizzle-orm": "0.45.4",
     "hono": "4.13.23",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@orpc/client": "1.17.3"
+    "@orpc/client": "1.17.3",
+    "drizzle-kit": "0.31.11"
   }
 }

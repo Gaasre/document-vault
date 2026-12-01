@@ -9,7 +9,7 @@ At home, uploads are faster and stay off the internet when the browser opens the
 
 ## Decision
 
-Accept both addresses. Better Auth runs with `useSecureCookies: false`, and a small middleware adds `Secure` to cookies on requests that arrived over HTTPS, and sends HSTS there. Its allowed hosts list both `PUBLIC_URL` and `LOCAL_URL`, so origin checks pass on either. Each address keeps its own sign-in. One 95 MB per-file limit applies everywhere.
+Accept both addresses. Better Auth runs with `useSecureCookies: false`, and a small middleware adds `Secure` to cookies on requests that arrived over HTTPS, and sends HSTS there. Better Auth gets no fixed base URL, so its origin check compares each request with the address it was sent to and passes on either one; in front of it, the API refuses requests addressed to any host other than `PUBLIC_URL`, `LOCAL_URL` or `localhost`. Each address keeps its own sign-in. One 95 MB per-file limit applies everywhere.
 
 ## Consequences
 

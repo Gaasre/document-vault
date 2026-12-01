@@ -45,6 +45,8 @@ export {
 export { type DocType, DocTypeNameSchema, DocTypeSchema } from "./doc-types";
 export {
   type Document,
+  type DocumentChanges,
+  DocumentChangesSchema,
   DocumentDateSchema,
   type DocumentFacets,
   DocumentFacetsSchema,

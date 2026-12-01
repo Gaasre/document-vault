@@ -21,8 +21,9 @@ import styles from "./menu.module.css";
  * - primary: an ink button with an icon and a label, the label hidden on phones.
  * - value: a detail's value, such as a document's type, that opens its choices.
  * - avatar: the round initial of the person signed in.
+ * - chip: a white pill in a row of them, such as a type and how many documents have it.
  */
-export type MenuTriggerLook = "icon" | "primary" | "value" | "avatar";
+export type MenuTriggerLook = "icon" | "primary" | "value" | "avatar" | "chip";
 
 export interface MenuProps {
   /** What the button shows. */

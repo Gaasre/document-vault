@@ -16,8 +16,9 @@ import {
   Dialog as DialogRoot,
   DialogTitle,
 } from "@ui-sdk/solid/dialog";
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import buttonStyles from "../button/button.module.css";
+import { FieldGroup, TextField } from "../text-field";
 import styles from "./dialog.module.css";
 
 export interface DialogProps {
@@ -35,6 +36,8 @@ export interface DialogProps {
   pending?: boolean;
   /** Runs on Enter or the confirming button. The dialog stays open until the app closes it. */
   onSubmit: (form: HTMLFormElement) => void;
+  /** Leaves out Cancel, for a dialog that only tells something and has one answer, such as "OK". */
+  notice?: boolean;
 }
 
 /**
@@ -63,9 +66,11 @@ export function Dialog(props: DialogProps) {
             <div class={styles.body}>{props.children}</div>
           </Show>
           <div class={styles.actions}>
-            <DialogClose class={buttonStyles.button} data-variant="ghost" data-size="md">
-              Cancel
-            </DialogClose>
+            <Show when={!props.notice}>
+              <DialogClose class={buttonStyles.button} data-variant="ghost" data-size="md">
+                Cancel
+              </DialogClose>
+            </Show>
             <ButtonBehavior
               class={buttonStyles.button}
               data-variant="primary"
@@ -140,5 +145,76 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
         </div>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+export interface NameDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Such as "New type" or "Rename Invoice". */
+  title: string;
+  /** The field's name, such as "Type". */
+  label: string;
+  /** The confirming button, such as "Add type" or "Rename". */
+  submitLabel: string;
+  /** The name to start from, when renaming. */
+  value?: string;
+  maxLength?: number;
+  /**
+   * Saves the name, trimmed and never empty. The dialog closes once it
+   * settles; if it rejects, the error's message shows under the field.
+   */
+  onSubmit: (name: string) => Promise<unknown>;
+}
+
+/** Asks for one name, such as a new type's or a person's new one. */
+export function NameDialog(props: NameDialogProps) {
+  const [problem, setProblem] = createSignal<string>();
+  const [attempt, setAttempt] = createSignal(0);
+  const [pending, setPending] = createSignal(false);
+
+  function fail(message: string) {
+    setProblem(message);
+    setAttempt((count) => count + 1);
+  }
+
+  async function submit(form: HTMLFormElement) {
+    const name = String(new FormData(form).get("name") ?? "").trim();
+    if (!name) return fail("Type a name first.");
+    setPending(true);
+    try {
+      await props.onSubmit(name);
+      setProblem(undefined);
+      props.onOpenChange(false);
+    } catch (error) {
+      fail(error instanceof Error ? error.message : "That did not work. Try again.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open={props.open}
+      onOpenChange={(open) => {
+        setProblem(undefined);
+        props.onOpenChange(open);
+      }}
+      title={props.title}
+      submitLabel={props.submitLabel}
+      pending={pending()}
+      onSubmit={submit}
+    >
+      <FieldGroup surface="dialog" error={problem()} attempt={attempt()}>
+        <TextField
+          label={props.label}
+          name="name"
+          value={props.value}
+          maxLength={props.maxLength ?? 40}
+          invalid={problem() !== undefined}
+          onInput={() => setProblem(undefined)}
+        />
+      </FieldGroup>
+    </Dialog>
   );
 }

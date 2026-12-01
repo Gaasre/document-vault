@@ -7,10 +7,10 @@ import { foldName } from "./text";
 /**
  * Documents: one real-world paper made of one or more ordered files, with a
  * title, a person, a type, an optional date and free tags. Everything belongs
- * to the household, so every member sees and changes every document.
+ * to the household, so every member sees, changes and deletes every document.
  *
  * Bytes travel over plain HTTP routes, not procedures (see `fileUrls`): a file
- * is uploaded first, then attached to a new document by its id.
+ * is uploaded first, then attached to a document by its id.
  */
 
 export const MAX_FILES_PER_DOCUMENT = 50;
@@ -124,21 +124,37 @@ export const DocumentSchema = DocumentFieldsSchema.extend({
 
 export type Document = z.infer<typeof DocumentSchema>;
 
+/** Uploaded files, in the order the document shows them, each once. */
+const FileIdsSchema = z
+  .array(z.string().min(1))
+  .min(1)
+  .max(MAX_FILES_PER_DOCUMENT)
+  .refine((ids) => new Set(ids).size === ids.length, "Each file can be added once.");
+
 export const NewDocumentSchema = z.object({
   title: DocumentTitleSchema,
   personId: z.string().min(1),
   typeId: z.string().min(1),
   date: DocumentDateSchema.nullable().default(null),
   tags: TagsSchema.default([]),
-  /** Uploaded files, in the order the document shows them. */
-  fileIds: z
-    .array(z.string().min(1))
-    .min(1)
-    .max(MAX_FILES_PER_DOCUMENT)
-    .refine((ids) => new Set(ids).size === ids.length, "Each file can be added once."),
+  fileIds: FileIdsSchema,
 });
 
 export type NewDocument = z.infer<typeof NewDocumentSchema>;
+
+/**
+ * New details for a saved document. Only the fields given change: a null date
+ * clears it, and tags replace the ones it had.
+ */
+export const DocumentChangesSchema = z.object({
+  title: DocumentTitleSchema.optional(),
+  personId: z.string().min(1).optional(),
+  typeId: z.string().min(1).optional(),
+  date: DocumentDateSchema.nullable().optional(),
+  tags: TagsSchema.optional(),
+});
+
+export type DocumentChanges = z.infer<typeof DocumentChangesSchema>;
 
 /**
  * What narrows the library. `q` searches titles, tags, persons, types and the
@@ -180,6 +196,9 @@ export const DocumentFacetsSchema = z.object({
 
 export type DocumentFacets = z.infer<typeof DocumentFacetsSchema>;
 
+const DOCUMENT_GONE = { message: "This document is no longer in the vault." };
+const DocumentIdSchema = z.object({ id: z.string() });
+
 export const documents = {
   /**
    * The library, a page at a time: best match first when searching for words,
@@ -195,15 +214,45 @@ export const documents = {
     .output(DocumentPageSchema),
   /** Counts for the person, type, tag and year filters, under the same search and filters as `list`. */
   facets: signedIn.input(DocumentFilterSchema.optional()).output(DocumentFacetsSchema),
-  get: signedIn
-    .errors({ NOT_FOUND: { message: "This document is no longer in the vault." } })
-    .input(z.object({ id: z.string() }))
-    .output(DocumentSchema),
+  get: signedIn.errors({ NOT_FOUND: DOCUMENT_GONE }).input(DocumentIdSchema).output(DocumentSchema),
+  /** The text read from the document's files, in their order, to copy. Empty until it has been read. */
+  text: signedIn.errors({ NOT_FOUND: DOCUMENT_GONE }).input(DocumentIdSchema).output(z.string()),
   /** Saves a document from files uploaded earlier. Their previews are made afterwards. */
   create: signedIn
     .errors({ NOT_FOUND: { message: "Something this document needs is gone. Reload and try again." } })
     .input(NewDocumentSchema)
     .output(DocumentSchema),
+  /** Changes a document's details, as they are edited in place. */
+  update: signedIn
+    .errors({ NOT_FOUND: DOCUMENT_GONE })
+    .input(DocumentIdSchema.extend(DocumentChangesSchema.shape))
+    .output(DocumentSchema),
+  /** Adds files uploaded earlier after the ones the document has. */
+  addFiles: signedIn
+    .errors({
+      NOT_FOUND: DOCUMENT_GONE,
+      CONFLICT: { message: `A document holds up to ${MAX_FILES_PER_DOCUMENT} files.` },
+    })
+    .input(DocumentIdSchema.extend({ fileIds: FileIdsSchema }))
+    .output(DocumentSchema),
+  /** Puts the document's files in a new order: every one of them, each once. */
+  reorderFiles: signedIn
+    .errors({
+      NOT_FOUND: DOCUMENT_GONE,
+      CONFLICT: { message: "The files of this document changed meanwhile. Reload and try again." },
+    })
+    .input(DocumentIdSchema.extend({ fileIds: FileIdsSchema }))
+    .output(DocumentSchema),
+  /** Deletes one file of a document for good. A document keeps at least one. */
+  removeFile: signedIn
+    .errors({
+      NOT_FOUND: DOCUMENT_GONE,
+      CONFLICT: { message: "A document keeps at least one file. Delete the document instead." },
+    })
+    .input(DocumentIdSchema.extend({ fileId: z.string() }))
+    .output(DocumentSchema),
+  /** Deletes a document and its files for everyone. There is no bin to bring it back from. */
+  remove: signedIn.errors({ NOT_FOUND: DOCUMENT_GONE }).input(DocumentIdSchema).output(z.void()),
 };
 
 /** Tags already in use, to suggest while typing. */
@@ -218,12 +267,14 @@ export const tags = {
  *   query parameter. Answers 201 with an `UploadedFile`, 413 when the file is
  *   larger than the vault's limit, or 400 when it is empty.
  * - `original`: GET the file exactly as uploaded, as a download.
+ * - `allFiles`: GET every file of a document, as uploaded, in one ZIP download.
  * - `page`: GET one page as a WebP image, counting from 1, once the preview is ready.
  * - `thumb`: GET a small WebP image of the first page, for the library.
  */
 export const fileUrls = {
   upload: (name: string) => `/api/uploads?name=${encodeURIComponent(name)}`,
   original: (fileId: string) => `/api/files/${encodeURIComponent(fileId)}/original`,
+  allFiles: (documentId: string) => `/api/documents/${encodeURIComponent(documentId)}/files.zip`,
   page: (fileId: string, page: number) => `/api/files/${encodeURIComponent(fileId)}/pages/${page}`,
   thumb: (fileId: string) => `/api/files/${encodeURIComponent(fileId)}/thumb`,
 };

@@ -28,6 +28,8 @@ export interface FileListProps {
    * the pages. Alt with the up and down arrows moves a row from the keyboard.
    */
   onMove?: (key: string, to: number) => void;
+  /** Runs once a move is over: the row is dropped, or moved with the keyboard. */
+  onMoveEnd?: () => void;
 }
 
 /** The files of a document: a small thumbnail, the name, and its type and size or its upload. */
@@ -56,7 +58,11 @@ export function FileList(props: FileListProps) {
               event.preventDefault();
               props.onMove?.(moving, index());
             }}
-            onDragEnd={() => setDragging(undefined)}
+            onDragEnd={() => {
+              if (!dragging()) return;
+              setDragging(undefined);
+              props.onMoveEnd?.();
+            }}
             onKeyDown={(event) => {
               if (!sortable() || !event.altKey) return;
               const step = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
@@ -64,6 +70,7 @@ export function FileList(props: FileListProps) {
               if (step === 0 || to < 0 || to >= props.files.length) return;
               event.preventDefault();
               props.onMove?.(file().key, to);
+              props.onMoveEnd?.();
             }}
           >
             <Show

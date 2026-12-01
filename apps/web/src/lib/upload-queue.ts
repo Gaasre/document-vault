@@ -1,7 +1,7 @@
 import type { UploadedFile } from "@document-vault/contract";
 import { createStore } from "solid-js";
-import { uploads } from "../../lib/api";
-import { errorMessage } from "../../lib/errors";
+import { uploads } from "./api";
+import { errorMessage } from "./errors";
 
 /** One file of the document being added, from the moment it is chosen. */
 export interface QueuedFile {

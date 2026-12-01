@@ -8,9 +8,7 @@ import {
   DateValue,
   DetailList,
   DetailRow,
-  Dialog,
   DropAnywhere,
-  FieldGroup,
   FileList,
   type FileListItem,
   Hero,
@@ -19,6 +17,7 @@ import {
   MenuChoices,
   MenuItem,
   MenuSeparator,
+  NameDialog,
   OptionRow,
   PageStage,
   RetryIcon,
@@ -27,19 +26,19 @@ import {
   shake,
   showToast,
   TagsInput,
-  TextField,
   TitleField,
 } from "@document-vault/ui";
 import { createMemo, createSignal, onSettled, Show } from "solid-js";
+import { createChoices } from "../../lib/choices";
 import { errorMessage } from "../../lib/errors";
 import { fileExtension, formatCalendarDay, formatFileSize, titleFromFileName } from "../../lib/format";
 import { takeHandedOffFiles } from "../../lib/hand-off";
 import { refreshLibrary } from "../../lib/library-refresh";
 import { useLibrarySearch } from "../../lib/library-search";
+import { createUploadQueue, type QueuedFile } from "../../lib/upload-queue";
 import { useGo } from "../../lib/view-transition";
 import styles from "./add-page.module.css";
-import { createDocument, createUploadChoices } from "./upload.data";
-import { createUploadQueue, type QueuedFile } from "./upload-queue";
+import { createDocument } from "./upload.data";
 
 /** The formats the browser can show as a page before the vault has made a preview. */
 const PICTURE = /^image\/(jpeg|png|webp|gif|avif)$/;
@@ -54,7 +53,7 @@ type Missing = { title?: boolean; person?: boolean; type?: boolean };
 export function AddPage() {
   const go = useGo();
   const library = useLibrarySearch();
-  const choices = createUploadChoices();
+  const choices = createChoices();
   const queue = createUploadQueue();
   const [title, setTitle] = createSignal("");
   const [titleEdited, setTitleEdited] = createSignal(false);
@@ -298,10 +297,13 @@ export function AddPage() {
           </div>
         </div>
       </Show>
-      <NewTypeDialog
+      <NameDialog
         open={newType()}
         onOpenChange={setNewType}
-        onAdd={async (name) => {
+        title="New type"
+        label="Type"
+        submitLabel="Add type"
+        onSubmit={async (name) => {
           const id = await choices.addType(name);
           setTypeId(id);
           setMissing((now) => ({ ...now, type: false }));
@@ -334,59 +336,5 @@ function PickFiles(props: { onFiles: (files: File[]) => void }) {
         }}
       />
     </>
-  );
-}
-
-function NewTypeDialog(props: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onAdd: (name: string) => Promise<unknown>;
-}) {
-  const [problem, setProblem] = createSignal<string>();
-  const [attempt, setAttempt] = createSignal(0);
-  const [pending, setPending] = createSignal(false);
-
-  async function submit(form: HTMLFormElement) {
-    const name = String(new FormData(form).get("name") ?? "").trim();
-    if (!name) {
-      setProblem("Type a name first.");
-      setAttempt((count) => count + 1);
-      return;
-    }
-    setPending(true);
-    try {
-      await props.onAdd(name);
-      setProblem(undefined);
-      props.onOpenChange(false);
-    } catch (error) {
-      setProblem(errorMessage(error));
-      setAttempt((count) => count + 1);
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <Dialog
-      open={props.open}
-      onOpenChange={(open) => {
-        setProblem(undefined);
-        props.onOpenChange(open);
-      }}
-      title="New type"
-      submitLabel="Add type"
-      pending={pending()}
-      onSubmit={submit}
-    >
-      <FieldGroup surface="dialog" error={problem()} attempt={attempt()}>
-        <TextField
-          label="Type"
-          name="name"
-          maxLength={40}
-          invalid={problem() !== undefined}
-          onInput={() => setProblem(undefined)}
-        />
-      </FieldGroup>
-    </Dialog>
   );
 }

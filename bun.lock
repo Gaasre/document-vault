@@ -50,6 +50,7 @@
       "name": "@document-vault/e2e",
       "version": "0.0.0",
       "devDependencies": {
+        "@document-vault/fixtures": "workspace:*",
         "@playwright/test": "1.65.1",
         "@types/node": "24.19.4",
       },

@@ -45,6 +45,7 @@ Import rules (Biome and TypeScript project references check them): web imports c
 - TypeScript strict everywhere. Bun runs the server's TypeScript directly, so there is no server build.
 - Solid 2 is not Solid 1 or React: read `apps/web/node_modules/solid-js/CHEATSHEET.md` (and the skills next to it) before writing components. ui-sdk ships its docs in `packages/ui/node_modules/@ui-sdk/solid/docs/`.
 - Test behavior through public seams: server tests go through `createTestApp()` and the typed client, component tests through the rendered DOM. `bun test` for server, contract and fixtures; Vitest for web and ui.
+- Test only what is needed so a change does not break what already works: the main flows and the rules the app enforces. Each test is clear and checks one behavior; group related tests, without nesting for its own sake. Skip trivial helpers, library behavior and the same rule checked at several layers. If a change collects many tests, look again for ones that guard nothing.
 - Keep it boring and small. Add a dependency or a package only when it clearly pays for itself.
 - Scope is fixed by the PRD's v1 list. Anything in its "out of scope" list needs a decision first, not a pull request.
 - Commit messages: short imperative subject ("Add document search"), and a body that says why when it is not obvious.

@@ -4,7 +4,9 @@
 ARG BUN_VERSION=1.4.5
 
 # Every workspace manifest, so `bun install` can use the lockfile in each stage.
-FROM oven/bun:${BUN_VERSION}-slim AS manifests
+# The build stages run on the build machine's own platform, so building the arm64
+# image never runs Bun under emulation. Only the runtime stage is per platform.
+FROM --platform=$BUILDPLATFORM oven/bun:${BUN_VERSION}-slim AS manifests
 WORKDIR /app
 COPY package.json bun.lock ./
 COPY apps/server/package.json apps/server/
@@ -23,9 +25,12 @@ COPY packages/ui packages/ui
 COPY apps/web apps/web
 RUN bun run --filter @document-vault/web build
 
-# The server's production dependencies, and nothing else.
+# The server's production dependencies for the target platform, and nothing else.
+# --cpu picks sharp's native package; Bun spells amd64 as x64.
 FROM manifests AS server-deps
-RUN bun install --frozen-lockfile --ignore-scripts --production --filter @document-vault/server
+ARG TARGETARCH
+RUN bun install --frozen-lockfile --ignore-scripts --production --filter @document-vault/server \
+    --os=linux --cpu="$(if [ "$TARGETARCH" = amd64 ]; then echo x64; else echo "$TARGETARCH"; fi)"
 
 FROM oven/bun:${BUN_VERSION}-slim AS runtime
 

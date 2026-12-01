@@ -72,7 +72,10 @@ The server is split by feature, not by layer. Each module in `src/modules/<featu
 | `*.router.ts`  | Implements the module's part of the contract                   | Its own service, auth guards                    |
 | `*.service.ts` | The use cases, as plain functions that take their dependencies | Its own repo, other modules' services, platform |
 | `*.repo.ts`    | Drizzle queries for the module's own tables                    | `platform/db`                                   |
+| `*.tables.ts`  | The Drizzle tables the module owns                             | `drizzle-orm`                                   |
 | `*.test.ts`    | Behavior through `createApp`, not through internals            | Anything                                        |
+
+SQL migrations live in `apps/server/migrations`. After changing a `*.tables.ts` file, `bun run db:generate` (in `apps/server`) writes the next one with drizzle-kit, and the server applies it on start.
 
 Modules talk to each other only through services. Wiring is plain function arguments in `createApp(deps)`, with no dependency-injection container. `main.ts` reads the configuration, checks the data folder and starts `Bun.serve`.
 
@@ -80,19 +83,20 @@ Modules talk to each other only through services. Wiring is plain function argum
 
 The API is written once, in `packages/contract`, as an oRPC contract with Zod schemas. The server implements it and the web app calls it through a typed client, so a renamed field breaks the build, not production. Errors are typed in the contract (`NOT_FOUND`, `CONFLICT`, `FORBIDDEN`, `PAYLOAD_TOO_LARGE`).
 
-Planned procedure groups: `setup`, `me`, `members`, `persons`, `types`, `tags`, `documents`. The scaffold has one public procedure, `system.info`, which returns the name and version.
+Procedure groups: `system`, `setup`, `me` and `members` exist; `persons`, `types`, `tags` and `documents` are planned. Every call carries oRPC's `x-csrf-token` header, which a cross-site form cannot send, and the server refuses calls without it.
 
 Bytes do not go through oRPC. Plain Hono routes handle them, because `<img>` tags, caching, range requests and upload progress need ordinary HTTP:
 
-| Route                         | Does                                                                 |
-| ----------------------------- | -------------------------------------------------------------------- |
-| `PUT /api/uploads`            | Streams one file to the staging folder while hashing it; up to 95 MB |
-| `GET /api/files/:id/original` | Streams the original unchanged, with range support                   |
-| `GET /api/files/:id/pages/:n` | One page preview as WebP, cached as immutable                        |
-| `GET /api/files/:id/thumb`    | The small thumbnail for the list                                     |
-| `/api/auth/*`                 | Better Auth's sign-in and sign-out                                   |
-| `/rpc/*`                      | The oRPC handler                                                     |
-| `GET /healthz`                | Health check for Docker                                              |
+| Route                          | Does                                                                 |
+| ------------------------------ | -------------------------------------------------------------------- |
+| `PUT /api/uploads`             | Streams one file to the staging folder while hashing it; up to 95 MB |
+| `GET /api/files/:id/original`  | Streams the original unchanged, with range support                   |
+| `GET /api/files/:id/pages/:n`  | One page preview as WebP, cached as immutable                        |
+| `GET /api/files/:id/thumb`     | The small thumbnail for the list                                     |
+| `POST /api/auth/sign-in/email` | Better Auth's sign-in; sets the session cookie                       |
+| `POST /api/auth/sign-out`      | Better Auth's sign-out; every other Better Auth route stays closed   |
+| `/rpc/*`                       | The oRPC handler                                                     |
+| `GET /healthz`                 | Health check for Docker                                              |
 
 Every other path returns the web app's `index.html`; unknown `/api` and `/rpc` paths return 404.
 
@@ -126,7 +130,7 @@ The look and feel is a separate design pass; the token names are fixed, and thei
 
 ## Data and storage
 
-About a dozen SQLite tables, three of them Better Auth's: `person`, `doc_type`, `document`, `tag`, `document_tag`, `file`, `job`, `document_search` (FTS5) and `instance`. Ids are UUIDv7 text, times are UTC milliseconds, and a document's own date is a plain calendar date. SQLite runs in WAL mode with foreign keys on.
+About a dozen SQLite tables, plus Better Auth's four (`user`, `session`, `account`, `verification`): `person`, `doc_type`, `document`, `tag`, `document_tag`, `file`, `job`, `document_search` (FTS5) and `instance`. Ids are UUIDv7 text, times are UTC milliseconds, and a document's own date is a plain calendar date. SQLite runs in WAL mode with foreign keys on.
 
 All app data lives under one mounted folder:
 
@@ -152,11 +156,11 @@ One FTS5 row per document holds its title, tags, person, type and file text. Eve
 
 Better Auth owns passwords and sessions; our code owns the household rules. Every procedure and file route requires a session, except `setup.status` and `setup.createAdmin` (and the public `system.info`).
 
-- **First run.** While no user exists, the web app shows `/setup`; `setup.createAdmin` checks again for zero users inside a transaction.
+- **First run.** While no user exists, the web app shows `/setup`; `setup.createAdmin` checks again for zero users, and a partial unique index on `user.role` lets the database hold only one admin, so two racing setups cannot both win. The new admin is signed in straight away.
 - **Members.** The admin creates accounts, sets new passwords and removes accounts through Better Auth's admin plugin. Public sign-up is off, and no endpoint changes roles.
 - **Sessions** are stored in the database and carried by an HttpOnly, SameSite=Lax cookie, marked `Secure` when the request came over HTTPS.
-- **Failed sign-ins** are rate limited per client IP. Behind Cloudflare the client IP and HTTPS come from Cloudflare's headers, trusted only when `TRUST_PROXY=cloudflare`.
-- **Two addresses.** The vault answers on the public HTTPS address (`PUBLIC_URL`) and on a plain-HTTP local address at home (`LOCAL_URL`). Each keeps its own sign-in.
+- **Sign-ins** are rate limited per client IP: ten attempts a minute, after which the server answers 429 with the seconds to wait. Behind Cloudflare the client IP and HTTPS come from Cloudflare's headers, trusted only when `TRUST_PROXY=cloudflare`.
+- **Two addresses.** The vault answers on the public HTTPS address (`PUBLIC_URL`) and on a plain-HTTP local address at home (`LOCAL_URL`). Each keeps its own sign-in. Better Auth has no fixed base URL: each request is checked against the origin it was sent to. When either address is set, `/api` and `/rpc` refuse requests addressed to any other host (421) except `localhost`, which keeps DNS rebinding out.
 - **Serving files safely.** Originals download by default; only PDFs and images open inline, with `nosniff` and a sandboxing CSP. Every response carries a strict CSP (own origin only) and `frame-ancestors 'none'`.
 
 ## Deployment
@@ -169,12 +173,12 @@ Updates are a pull and a restart. On start the server copies the database, runs 
 
 Tests drive the app through what users and clients see, never through module internals.
 
-| Seam              | What plugs in                                                                                          | Used by                                                       |
-| ----------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| `createApp(deps)` | A temporary data folder and a real SQLite file; the typed oRPC client calls `app.request()` in-process | Most server tests, with `bun test`                            |
-| `TextExtractor`   | The real Tesseract and poppler, or a fake that returns known text                                      | Fast everyday tests; a tagged suite runs the real tools in CI |
-| The browser       | Playwright against the built Docker image, filled from generated fixtures                              | End-to-end flows                                              |
+| Seam              | What plugs in                                                                                                      | Used by                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| `createApp(deps)` | A real SQLite database in memory, migrated like production; the typed oRPC client calls `app.request()` in-process | Most server tests, with `bun test`                            |
+| `TextExtractor`   | The real Tesseract and poppler, or a fake that returns known text                                                  | Fast everyday tests; a tagged suite runs the real tools in CI |
+| The browser       | Playwright against the built Docker image, filled from generated fixtures                                          | End-to-end flows                                              |
 
-Components are tested with Vitest, `@solidjs/testing-library` and ui-sdk's testing kit. The core end-to-end test uploads a generated scan, searches for a word that exists only inside its scanned text, finds it, downloads it, and checks the bytes match.
+Components are tested with Vitest, `@solidjs/testing-library` and ui-sdk's testing kit. The web app's tests render the whole app, router included, against an in-memory fake of the API (`src/test/fake-api.ts`) that keeps the server's household rules. End-to-end tests share one admin session from a setup project, because the sign-in rate limit counts every test's sign-ins together. The core end-to-end test uploads a generated scan, searches for a word that exists only inside its scanned text, finds it, downloads it, and checks the bytes match.
 
 CI runs on every push and pull request: gitleaks over the full history, the no-documents check, Biome, `tsc --build`, all unit tests, the Docker build, then Playwright against that image.

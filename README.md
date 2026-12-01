@@ -37,6 +37,8 @@ Then open http://localhost:8080 (or your server's address). The first visit crea
 | `MAX_UPLOAD_MB` | `95`              | Per-file limit, under Cloudflare's 100 MB request cap                                                        |
 | `LOG_LEVEL`     | `info`            | `debug`, `info`, `warn` or `error`                                                                           |
 
+Once `PUBLIC_URL` or `LOCAL_URL` is set, the vault answers only on the addresses that are set and on `localhost`, so set both if you use both.
+
 No secret needs to be set: the auth secret is generated into the data folder on first start. Everything the vault stores lives under `/data`; back up that folder.
 
 ## Development

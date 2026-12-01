@@ -1,0 +1,6 @@
+/*
+ * Self-hosted font faces. The strict CSP allows fonts from our own origin only,
+ * so faces live in ./fonts/ next to this file and are declared here; never link
+ * a webfont CDN. Empty until the design pass picks the open-licensed faces;
+ * --font-sans and --font-display in tokens.css name them.
+ */

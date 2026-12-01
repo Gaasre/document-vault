@@ -1,0 +1,60 @@
+@layer components {
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-dialog);
+    background: var(--color-overlay);
+    transition: opacity var(--motion-slow) var(--ease-out);
+  }
+
+  .backdrop:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+  }
+
+  .dialog {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-dialog);
+    display: grid;
+    gap: var(--space-3);
+    width: min(28rem, calc(100% - 2 * var(--page-gutter)));
+    height: fit-content;
+    margin: auto;
+    padding: var(--space-6);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--shadow-dialog);
+    transition:
+      opacity var(--motion-slow) var(--ease-out),
+      translate var(--motion-slow) var(--ease-out);
+  }
+
+  .dialog:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+    translate: 0 var(--space-4);
+  }
+
+  .title {
+    font-size: var(--text-xl);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-snug);
+  }
+
+  .description {
+    color: var(--color-text-muted);
+  }
+
+  .error {
+    color: var(--color-danger);
+    font-size: var(--text-sm);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-3);
+    margin-top: var(--space-2);
+  }
+}

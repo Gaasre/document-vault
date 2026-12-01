@@ -4,6 +4,7 @@ import {
   createDocument,
   DocumentError,
   type DocumentsDeps,
+  documentFacets,
   getDocument,
   listDocuments,
   listTags,
@@ -22,6 +23,8 @@ export function createDocumentsRouter(deps: DocumentsDeps, guards: AuthGuards) {
   return {
     documents: {
       list: signedIn.documents.list.handler(({ input }) => listDocuments(deps, input)),
+
+      facets: signedIn.documents.facets.handler(({ input }) => documentFacets(deps, input)),
 
       get: signedIn.documents.get.handler(({ input, errors }) => {
         const document = getDocument(deps, input.id);

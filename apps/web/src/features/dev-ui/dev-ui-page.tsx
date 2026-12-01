@@ -42,8 +42,29 @@ const PEOPLE = [
   { value: "car", label: "Car" },
 ];
 
-const TYPES = ["Invoice", "Contract", "ID", "Payslip", "Tax", "Medical", "Insurance", "Receipt", "School", "Other"];
-const TAGS = ["doctor", "tax 2025", "warranty until 2031", "landlord", "Kfz", "salary", "utilities", "lab", "Musterbank"];
+const TYPES = [
+  "Invoice",
+  "Contract",
+  "ID",
+  "Payslip",
+  "Tax",
+  "Medical",
+  "Insurance",
+  "Receipt",
+  "School",
+  "Other",
+];
+const TAGS = [
+  "doctor",
+  "tax 2025",
+  "warranty until 2031",
+  "landlord",
+  "Kfz",
+  "salary",
+  "utilities",
+  "lab",
+  "Musterbank",
+];
 const YEARS = ["2026", "2025", "2023", "2021"];
 
 /** Development-only catalog of the ui components in their states. Not part of production builds. */
@@ -222,7 +243,12 @@ export function DevUiPage() {
               </Menu>
             </DetailRow>
             <DetailRow label="Date">
-              <DateValue label="Date on the document" value={date()} onChange={setDate} format={(day) => day} />
+              <DateValue
+                label="Date on the document"
+                value={date()}
+                onChange={setDate}
+                format={(day) => day}
+              />
             </DetailRow>
             <DetailRow label="Tags" wrap>
               <TagsInput label="Add a tag" value={tags()} onChange={setTags} />

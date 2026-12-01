@@ -138,7 +138,14 @@ export function createUploadQueue(): UploadQueue {
     refuse(source, reason) {
       const key = `file-${nextKey++}`;
       setState((draft) => {
-        draft.files.push({ key, name: source.name, size: source.size, status: "failed", progress: null, error: reason });
+        draft.files.push({
+          key,
+          name: source.name,
+          size: source.size,
+          status: "failed",
+          progress: null,
+          error: reason,
+        });
       });
     },
     stopAll() {

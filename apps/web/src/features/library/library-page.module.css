@@ -4,6 +4,10 @@
     padding-bottom: 120px;
   }
 
+  .head {
+    padding-top: 30px;
+  }
+
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(var(--grid-min), 1fr));
@@ -77,6 +81,40 @@
     color: rgb(30 60 44 / 0.62);
     font: var(--weight-bold) 0.75rem / 1 var(--font-mono);
     letter-spacing: var(--tracking-caps);
+  }
+
+  /* "Reading text" while the vault reads the words inside a file, with a line scanning a tiny page. */
+  .reading {
+    position: absolute;
+    top: var(--space-3);
+    left: var(--space-3);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 26px;
+    padding: 0 10px 0 8px;
+    border-radius: var(--radius-full);
+    background: rgb(from var(--color-shade) r g b / 0.5);
+    -webkit-backdrop-filter: blur(12px) saturate(1.6);
+    backdrop-filter: blur(12px) saturate(1.6);
+    font-size: 0.78125rem;
+    font-weight: var(--weight-medium);
+  }
+
+  .reading::before {
+    width: 10px;
+    height: 12px;
+    border-radius: 2.5px;
+    background: linear-gradient(#fff 0 0) 50% 2px / calc(100% - 4px) 1.5px no-repeat;
+    box-shadow: inset 0 0 0 1.3px rgb(255 255 255 / 0.55);
+    animation: library-scan 1s var(--ease-out) infinite alternate;
+    content: "";
+  }
+
+  @keyframes library-scan {
+    to {
+      background-position: 50% calc(100% - 2px);
+    }
   }
 
   .badge {
@@ -162,6 +200,25 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* A search hit inside the files takes the meta line's place. */
+  .snippet {
+    display: block;
+    margin-top: 2px;
+    overflow: hidden;
+    color: rgb(255 255 255 / 0.8);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .snippet mark {
+    margin: 0 -2px;
+    padding: 0 2px;
+    border-radius: 4px;
+    background: var(--color-highlight);
+    color: var(--color-on-highlight);
   }
 
   /* Up to three tags slide in under the meta line on hover or keyboard focus. */
@@ -253,7 +310,25 @@
     margin-top: var(--space-8);
   }
 
-  .moreButton {
+  .nothing {
+    padding: 96px 0 160px;
+    color: var(--color-text-muted);
+    text-align: center;
+  }
+
+  .nothing h2 {
+    margin-bottom: 6px;
+    color: var(--color-text);
+    font-size: 1.375rem;
+    font-weight: var(--weight-bold);
+    letter-spacing: -0.02em;
+  }
+
+  .nothing button {
+    margin-top: 22px;
+  }
+
+  .pillButton {
     height: var(--control-md);
     padding: 0 18px;
     border-radius: var(--radius-full);
@@ -271,6 +346,10 @@
 
     .grid + .grid {
       margin-top: var(--space-3);
+    }
+
+    .head {
+      padding-top: 14px;
     }
 
     .info {

@@ -27,6 +27,7 @@ import { createMemo, Errored, For, Show } from "solid-js";
 import { api } from "../../lib/api";
 import { errorMessage } from "../../lib/errors";
 import { fileExtension, formatCalendarDay, formatDay, formatFileSize } from "../../lib/format";
+import { useLibrarySearch } from "../../lib/library-search";
 import { refreshWhile } from "../../lib/poll";
 import styles from "./document-page.module.css";
 
@@ -37,11 +38,12 @@ import styles from "./document-page.module.css";
  */
 export function DocumentPage() {
   const params = useParams<{ id: string }>();
+  const library = useLibrarySearch();
 
   return (
     <Errored
       fallback={(error, retry) => (
-        <Screen backHref="/" label="Document not available" width="narrow">
+        <Screen backHref={library.href()} label="Document not available" width="narrow">
           <Hero title="Document not available" line={errorMessage(error())}>
             <Button onClick={() => retry()}>Try again</Button>
           </Hero>
@@ -54,6 +56,7 @@ export function DocumentPage() {
 }
 
 function DocumentView(props: { id: string }) {
+  const library = useLibrarySearch();
   // Read outside any Loading of its own, so opening a document waits on the
   // library until it is here, and the card can grow straight into its first page.
   const document = createMemo(() => api.documents.get({ id: props.id }));
@@ -61,7 +64,7 @@ function DocumentView(props: { id: string }) {
 
   return (
     <Screen
-      backHref="/"
+      backHref={library.href()}
       label={document().title}
       actions={
         <ActionCapsule>

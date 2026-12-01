@@ -47,6 +47,13 @@ ol {
   list-style: none;
 }
 
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 /* Keep elements ui-sdk closes hidden, even before its own CSS has loaded. */
 :where([hidden]:not([hidden="until-found"])) {
   /* biome-ignore lint/complexity/noImportantStyles: a hidden element must stay hidden whatever class it has, as ui-sdk expects */

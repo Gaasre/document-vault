@@ -23,7 +23,13 @@ export function AuthLayout(props: {
           <FieldGroup error={props.form.problem()?.message} attempt={props.form.attempt()}>
             {props.children}
           </FieldGroup>
-          <Button type="submit" variant="primary" size="lg" pending={props.form.pending()} pendingLabel={props.pendingLabel}>
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            pending={props.form.pending()}
+            pendingLabel={props.pendingLabel}
+          >
             {props.submitLabel}
           </Button>
         </form>

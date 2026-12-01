@@ -2,10 +2,10 @@ import type { JSX } from "@solidjs/web";
 import {
   MenuContent,
   MenuItemIndicator,
-  Menu as MenuRoot,
-  MenuItem as MenuRow,
   MenuRadioGroup,
   MenuRadioItem,
+  Menu as MenuRoot,
+  MenuItem as MenuRow,
   MenuSeparator as MenuRule,
   MenuTrigger,
 } from "@ui-sdk/solid/menu";

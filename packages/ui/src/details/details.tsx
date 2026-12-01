@@ -44,7 +44,7 @@ export interface TitleFieldProps {
  */
 export function TitleField(props: TitleFieldProps) {
   let field: HTMLTextAreaElement | undefined;
-  const fit = () => {
+  const fitHeight = () => {
     if (!field) return;
     field.style.height = "auto";
     field.style.height = `${field.scrollHeight}px`;
@@ -52,7 +52,7 @@ export function TitleField(props: TitleFieldProps) {
 
   createEffect(
     () => props.value,
-    () => queueMicrotask(fit),
+    () => queueMicrotask(fitHeight),
   );
 
   return (
@@ -73,7 +73,7 @@ export function TitleField(props: TitleFieldProps) {
       onInput={(event) => {
         const value = event.currentTarget.value.replace(/\n/g, " ");
         props.onInput(value);
-        fit();
+        fitHeight();
       }}
       onKeyDown={(event) => {
         if (event.key === "Enter") {
@@ -161,7 +161,7 @@ export function OptionRow(props: OptionRowProps) {
   }
 
   return (
-    <div class={styles.options} role="group" aria-label={props.label} data-chosen={props.value ? "" : undefined}>
+    <fieldset class={styles.options} aria-label={props.label} data-chosen={props.value ? "" : undefined}>
       <For each={props.options}>
         {(option) => (
           <button
@@ -212,7 +212,7 @@ export function OptionRow(props: OptionRowProps) {
           />
         </Show>
       </Show>
-    </div>
+    </fieldset>
   );
 }
 
@@ -249,7 +249,9 @@ export function DateValue(props: DateValueProps) {
           type="button"
           class={styles.value}
           data-unset={props.value ? undefined : ""}
-          aria-label={props.value ? `${props.label}: ${props.format(props.value)}` : `Add ${props.label.toLowerCase()}`}
+          aria-label={
+            props.value ? `${props.label}: ${props.format(props.value)}` : `Add ${props.label.toLowerCase()}`
+          }
           onClick={() => {
             done = false;
             setEditing(true);
@@ -358,7 +360,11 @@ export function TagsInput(props: TagsInputProps) {
           if (event.key === "Enter" || event.key === ",") {
             event.preventDefault();
             add();
-          } else if (event.key === "Backspace" && event.currentTarget.value === "" && props.value.length > 0) {
+          } else if (
+            event.key === "Backspace" &&
+            event.currentTarget.value === "" &&
+            props.value.length > 0
+          ) {
             props.onChange(props.value.slice(0, -1));
           }
         }}

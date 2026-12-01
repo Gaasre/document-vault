@@ -9,4 +9,4 @@ Tests make the files they need in memory:
 - `fakePdf(pages)` writes a small PDF with a real text layer, one page per entry, each a few lines of text.
 - `fakePng({ width, height, color })` writes a plain PNG, standing in for a scan or a photo.
 
-Planned, as part of the search work: scans whose text exists only as pixels, in English, French, German and Arabic, to test text recognition.
+Scans whose words exist only as pixels are drawn where a renderer is at hand: the end-to-end test draws one in the browser, and the server's text recognition test draws a `fakePdf` page with poppler.

@@ -62,6 +62,15 @@ type Row =
   | { kind: "kind"; key: string; label: string; chosen?: string }
   | { kind: "value"; key: string; value: FilterValue };
 
+/** Which row this is, the same across updates of the counts. */
+function rowKey(row: Row): string {
+  return row.kind === "kind" ? `kind:${row.key}` : `${row.key}:${row.value.value}`;
+}
+
+const valueOfRow = (row: Row) => (row.kind === "value" ? row.value : undefined);
+const labelOf = (row: Row) => (row.kind === "kind" ? row.label : "");
+const chosenOf = (row: Row) => (row.kind === "kind" ? row.chosen : undefined);
+
 /**
  * The search field, which is also where filters are set. Focusing it opens a
  * short list of the kinds of filter; picking a kind shows its values; typing
@@ -107,7 +116,9 @@ export function SearchField(props: SearchFieldProps) {
     const query = text().trim();
     const kind = current();
     if (kind) {
-      const values = kind.values.filter((value) => value.value !== kind.chosen && matchesQuery(value.label, query));
+      const values = kind.values.filter(
+        (value) => value.value !== kind.chosen && matchesQuery(value.label, query),
+      );
       return [{ rows: values.map((value) => ({ kind: "value" as const, key: kind.key, value })) }];
     }
     if (!query) {
@@ -128,7 +139,12 @@ export function SearchField(props: SearchFieldProps) {
         .filter((value) => value.value !== each.chosen && matchesQuery(value.label, query))
         .slice(0, OFFERED_PER_KIND);
       return values.length
-        ? [{ caption: each.label, rows: values.map((value) => ({ kind: "value" as const, key: each.key, value })) }]
+        ? [
+            {
+              caption: each.label,
+              rows: values.map((value) => ({ kind: "value" as const, key: each.key, value })),
+            },
+          ]
         : [];
     });
   });
@@ -197,7 +213,9 @@ export function SearchField(props: SearchFieldProps) {
     if (count === 0) return;
     const at = active();
     setActive(at < 0 ? (by > 0 ? 0 : count - 1) : (at + by + count) % count);
-    queueMicrotask(() => document.getElementById(`search-option-${active()}`)?.scrollIntoView({ block: "nearest" }));
+    queueMicrotask(() =>
+      document.getElementById(`search-option-${active()}`)?.scrollIntoView({ block: "nearest" }),
+    );
   }
 
   function onKey(event: KeyboardEvent) {
@@ -255,7 +273,8 @@ export function SearchField(props: SearchFieldProps) {
   onSettled(() => {
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (!open() || box?.contains(target) || document.getElementById("search-list")?.contains(target)) return;
+      if (!open() || box?.contains(target) || document.getElementById("search-list")?.contains(target))
+        return;
       close();
     };
     const scrolled = (event: Event) => {
@@ -276,7 +295,9 @@ export function SearchField(props: SearchFieldProps) {
     const kind = current();
     if (kind) return `Filter by ${kind.label.toLocaleLowerCase()}`;
     if (chosen().length > 0) return "Search";
-    return matchMedia("(max-width: 720px)").matches ? "Search documents" : "Search titles, tags and text in documents";
+    return matchMedia("(max-width: 720px)").matches
+      ? "Search documents"
+      : "Search titles, tags and text in documents";
   };
 
   return (
@@ -287,9 +308,6 @@ export function SearchField(props: SearchFieldProps) {
       class={styles.search}
       data-has-text={text() ? "" : undefined}
       data-has-tokens={chosen().length > 0 ? "" : undefined}
-      onClick={(event) => {
-        if (event.target === box) input?.focus();
-      }}
     >
       <span class={styles.icon}>
         <SearchIcon />
@@ -302,18 +320,18 @@ export function SearchField(props: SearchFieldProps) {
         class={styles.tokens}
       >
         <For each={chosen()}>
-            {(token) => (
-              <button
-                type="button"
-                class={styles.token}
-                aria-label={`${token.kind.label} ${token.label}, remove this filter`}
-                onPointerDown={(event) => event.preventDefault()}
-                onClick={() => props.onFilter(token.kind.key, null)}
-              >
-                <span dir="auto">{token.label}</span>
-                <SmallCloseIcon />
-              </button>
-            )}
+          {(token) => (
+            <button
+              type="button"
+              class={styles.token}
+              aria-label={`${token.kind.label} ${token.label}, remove this filter`}
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => props.onFilter(token.kind.key, null)}
+            >
+              <span dir="auto">{token.label}</span>
+              <SmallCloseIcon />
+            </button>
+          )}
         </For>
       </div>
       <input
@@ -404,34 +422,38 @@ export function SearchField(props: SearchFieldProps) {
               <Show when={current() && flat().length === 0}>
                 <p class={styles.none}>Nothing to choose here</p>
               </Show>
-              <For each={rows()}>
+              <For each={rows()} keyed={(group) => group.caption ?? ""}>
                 {(group) => (
                   <>
-                    <Show when={group.caption}>
+                    <Show when={group().caption}>
                       <div class={styles.caption} role="presentation">
-                        {group.caption}
+                        {group().caption}
                       </div>
                     </Show>
-                    <For each={group.rows}>
+                    <For each={group().rows} keyed={rowKey}>
                       {(row) => {
-                        const at = () => flat().indexOf(row);
+                        const at = () => flat().findIndex((each) => rowKey(each) === rowKey(row()));
                         return (
+                          // biome-ignore lint/a11y/useKeyWithClickEvents: keys are handled on the field, which points at the active option
+                          // biome-ignore lint/a11y/useFocusableInteractive: focus stays in the field, as a combobox's options expect
                           <div
                             id={`search-option-${at()}`}
                             class={styles.option}
                             role="option"
                             aria-selected={active() === at() ? "true" : "false"}
-                            onClick={() => pick(row)}
+                            onClick={() => pick(row())}
                           >
                             <Show
-                              when={row.kind === "value" ? row : undefined}
+                              when={valueOfRow(row())}
                               fallback={
                                 <>
-                                  <span class={styles.label}>{row.kind === "kind" ? row.label : ""}</span>
-                                  <Show when={row.kind === "kind" && row.chosen}>
-                                    <small class={styles.chosen} dir="auto">
-                                      {row.kind === "kind" ? row.chosen : ""}
-                                    </small>
+                                  <span class={styles.label}>{labelOf(row())}</span>
+                                  <Show when={chosenOf(row())}>
+                                    {(chosen) => (
+                                      <small class={styles.chosen} dir="auto">
+                                        {chosen()}
+                                      </small>
+                                    )}
                                   </Show>
                                   <ForwardIcon />
                                 </>
@@ -440,9 +462,9 @@ export function SearchField(props: SearchFieldProps) {
                               {(value) => (
                                 <>
                                   <span class={styles.label} dir="auto">
-                                    {value().value.label}
+                                    {value().label}
                                   </span>
-                                  <small class={styles.count}>{value().value.count}</small>
+                                  <small class={styles.count}>{value().count}</small>
                                 </>
                               )}
                             </Show>

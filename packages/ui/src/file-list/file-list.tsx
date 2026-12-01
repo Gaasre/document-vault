@@ -94,7 +94,9 @@ export function FileList(props: FileListProps) {
                   aria-label={`Uploading ${file().name}`}
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-valuenow={file().progress == null ? undefined : Math.round((file().progress ?? 0) * 100)}
+                  aria-valuenow={
+                    file().progress == null ? undefined : Math.round((file().progress ?? 0) * 100)
+                  }
                   data-indeterminate={file().progress == null ? "" : undefined}
                   style={{ "--progress": `${Math.round((file().progress ?? 0) * 100)}%` }}
                 >
@@ -102,7 +104,9 @@ export function FileList(props: FileListProps) {
                 </span>
               </Show>
             </span>
-            <Show when={props.actions}>{(actions) => <span class={styles.actions}>{actions()(file())}</span>}</Show>
+            <Show when={props.actions}>
+              {(actions) => <span class={styles.actions}>{actions()(file())}</span>}
+            </Show>
           </li>
         )}
       </For>

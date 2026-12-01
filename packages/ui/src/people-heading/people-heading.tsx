@@ -25,18 +25,18 @@ export interface PeopleHeadingProps {
 export function PeopleHeading(props: PeopleHeadingProps) {
   return (
     <nav class={styles.people} aria-label="Whose documents">
-      <For each={props.people}>
+      <For each={props.people} keyed={(person) => person.id ?? ""}>
         {(person) => (
           <button
             type="button"
             class={styles.person}
-            aria-pressed={person.id === props.chosen ? "true" : "false"}
-            data-empty={person.count === 0 && person.id !== props.chosen ? "" : undefined}
-            onClick={() => props.onChoose(person.id)}
+            aria-pressed={person().id === props.chosen ? "true" : "false"}
+            data-empty={person().count === 0 && person().id !== props.chosen ? "" : undefined}
+            onClick={() => props.onChoose(person().id)}
             dir="auto"
           >
-            {person.name}
-            <sup class={styles.count}>{person.count}</sup>
+            {person().name}
+            <sup class={styles.count}>{person().count}</sup>
           </button>
         )}
       </For>

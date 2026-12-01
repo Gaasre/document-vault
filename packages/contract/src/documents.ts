@@ -51,6 +51,15 @@ export const PreviewStatusSchema = z.enum(["pending", "ready", "failed", "none"]
 
 export type PreviewStatus = z.infer<typeof PreviewStatusSchema>;
 
+/**
+ * Whether the text inside a file has been read for search. The same files as
+ * previews get it: a PDF's own text first, text recognition on pages without
+ * any, and text recognition on photos.
+ */
+export const TextStatusSchema = z.enum(["pending", "ready", "failed", "none"]);
+
+export type TextStatus = z.infer<typeof TextStatusSchema>;
+
 /** A file the server has received and kept for a day, waiting to join a document. */
 export const UploadedFileSchema = z.object({
   id: z.string(),
@@ -66,6 +75,7 @@ export const DocumentFileSchema = UploadedFileSchema.extend({
   preview: PreviewStatusSchema,
   /** How many page images there are once the preview is ready; 0 before. */
   pages: z.number().int().nonnegative(),
+  text: TextStatusSchema,
 });
 
 export type DocumentFile = z.infer<typeof DocumentFileSchema>;
@@ -80,11 +90,27 @@ const DocumentFieldsSchema = z.object({
   createdAt: z.date(),
 });
 
+/** A piece of a snippet. The searched words are the pieces with `match` set. */
+export const SnippetPartSchema = z.object({
+  text: z.string(),
+  match: z.boolean(),
+});
+
+export type SnippetPart = z.infer<typeof SnippetPartSchema>;
+
 /** A document as the library lists it. */
 export const DocumentSummarySchema = DocumentFieldsSchema.extend({
   /** The first file, whose first page is the document's picture in the library. */
   cover: DocumentFileSchema,
   fileCount: z.number().int().positive(),
+  /** True while the vault is still reading the text inside one of its files. */
+  readingText: z.boolean(),
+  /**
+   * When a search found words inside the document's files: the words around
+   * the first of them, as the files spell them. Null when the search matched
+   * only the title, tags, person or type, and when there is no search.
+   */
+  snippet: z.array(SnippetPartSchema).nullable(),
 });
 
 export type DocumentSummary = z.infer<typeof DocumentSummarySchema>;
@@ -114,24 +140,61 @@ export const NewDocumentSchema = z.object({
 
 export type NewDocument = z.infer<typeof NewDocumentSchema>;
 
+/**
+ * What narrows the library. `q` searches titles, tags, persons, types and the
+ * text inside files: every word must be found, the last one as the start of
+ * a word, ignoring case and accents. The filters keep the documents of one
+ * person, one type, one tag or one year (of the document's own date).
+ */
+export const DocumentFilterSchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  personId: z.string().min(1).optional(),
+  typeId: z.string().min(1).optional(),
+  tag: TagSchema.optional(),
+  year: z.number().int().min(1000).max(9999).optional(),
+});
+
+export type DocumentFilter = z.infer<typeof DocumentFilterSchema>;
+
 export const DocumentPageSchema = z.object({
   items: z.array(DocumentSummarySchema),
   /** Pass it back as `cursor` for the next page; null on the last one. */
   nextCursor: z.string().nullable(),
 });
 
+const counted = { count: z.number().int().nonnegative() };
+
+/**
+ * How many documents each filter value would leave. Each kind is counted as if
+ * its own filter were off, so choosing another person or year shows what it
+ * would give.
+ */
+export const DocumentFacetsSchema = z.object({
+  /** Every person, by name, even those with no documents. */
+  persons: z.array(PersonSchema.extend(counted)),
+  /** Types, tags and years in use; types and tags most used first, years newest first. */
+  types: z.array(DocTypeSchema.extend(counted)),
+  tags: z.array(z.object({ name: z.string(), ...counted })),
+  years: z.array(z.object({ year: z.number().int(), ...counted })),
+});
+
+export type DocumentFacets = z.infer<typeof DocumentFacetsSchema>;
+
 export const documents = {
-  /** The library, newest added first, a page at a time. */
+  /**
+   * The library, a page at a time: best match first when searching for words,
+   * newest added first otherwise.
+   */
   list: signedIn
     .input(
-      z
-        .object({
-          cursor: z.string().optional(),
-          limit: z.number().int().min(1).max(100).optional(),
-        })
-        .optional(),
+      DocumentFilterSchema.extend({
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      }).optional(),
     )
     .output(DocumentPageSchema),
+  /** Counts for the person, type, tag and year filters, under the same search and filters as `list`. */
+  facets: signedIn.input(DocumentFilterSchema.optional()).output(DocumentFacetsSchema),
   get: signedIn
     .errors({ NOT_FOUND: { message: "This document is no longer in the vault." } })
     .input(z.object({ id: z.string() }))

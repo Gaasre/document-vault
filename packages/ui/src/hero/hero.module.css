@@ -15,7 +15,8 @@
     height: 82px;
     margin-left: -31px;
     border-radius: 10px;
-    background: var(--color-surface) linear-gradient(var(--color-surface-hover) 0 0) 10px 14px / 46% 3px no-repeat;
+    background:
+      var(--color-surface) linear-gradient(var(--color-surface-hover) 0 0) 10px 14px / 46% 3px no-repeat;
     box-shadow: var(--shadow-raised);
     transform-origin: 50% 130%;
     transition: transform var(--motion-slow) var(--ease-spring);

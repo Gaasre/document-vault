@@ -13,7 +13,7 @@ const contract = Buffer.from(
 /** Whether the page fits the screen, as a long word in a title once made it scroll sideways on phones. */
 const fitsTheScreen = "document.documentElement.scrollWidth <= Math.ceil(visualViewport.width)";
 
-test("a document is uploaded, previewed, downloaded and listed", async ({ page }) => {
+test("a document is uploaded, listed, previewed and downloaded", async ({ page }) => {
   // Reruns against the same vault need names no earlier run used. The id is one long word on purpose.
   const id = `${Date.now()}${Math.round(Math.random() * 1e6)}`;
   const title = `Rental contract ${id}`;
@@ -21,33 +21,43 @@ test("a document is uploaded, previewed, downloaded and listed", async ({ page }
 
   await page.goto("/");
   await page.getByRole("link", { name: "Add document" }).click();
-  await expect(page.getByRole("heading", { name: "Add a document" })).toBeVisible();
+  const add = page.getByRole("region", { name: "Add a document" });
+  await expect(add.getByRole("heading", { name: "Drop files here" })).toBeVisible();
 
-  await page
+  await add
     .locator("input[type=file]")
     .setInputFiles({ name: "rental-contract.pdf", mimeType: "application/pdf", buffer: contract });
-  await expect(page.getByText("Uploaded")).toBeVisible();
-  await expect(page.getByLabel("Title")).toHaveValue("rental-contract");
+  // The file shows its type and size once it has uploaded.
+  await expect(add.getByRole("list", { name: "Files" })).toContainText("PDF,");
+  await expect(add.getByLabel("Title")).toHaveValue("Rental contract");
 
-  await page.getByLabel("Title").fill(title);
-  await page.getByRole("combobox", { name: "Person" }).fill(person);
-  await page.getByRole("option", { name: `Add “${person}”` }).click();
-  await expect(page.getByRole("combobox", { name: "Person" })).toHaveValue(person);
-  await page.getByRole("combobox", { name: "Type" }).fill("Contr");
-  await page.getByRole("option", { name: "Contract" }).click();
-  await page.getByRole("button", { name: "Save document" }).click();
+  await add.getByLabel("Title").fill(title);
+  await add.getByRole("button", { name: "New person" }).click();
+  await add.getByRole("textbox", { name: "New person" }).fill(person);
+  await add.getByRole("textbox", { name: "New person" }).press("Enter");
+  await expect(add.getByRole("button", { name: person })).toHaveAttribute("aria-pressed", "true");
+  await add.getByRole("button", { name: "Choose a type" }).click();
+  await page.getByRole("menuitemradio", { name: "Contract" }).click();
+  await add.getByRole("button", { name: "Add to vault" }).click();
 
+  await expect(page.getByRole("region", { name: "Notifications" })).toContainText("Added to the vault");
+  await expect(page).toHaveURL(/\/$/);
+  const card = page.getByRole("link", { name: new RegExp(title) });
+  await expect(card).toBeVisible();
+  expect(await page.evaluate(fitsTheScreen)).toBe(true);
+
+  await card.click();
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]+$/);
   expect(await page.evaluate(fitsTheScreen)).toBe(true);
   // The vault makes the page images in the background; the page shows them when they are ready.
   for (const number of [1, 2]) {
-    const image = page.getByRole("img", { name: `rental-contract.pdf, page ${number} of 2` });
+    const image = page.getByRole("img", { name: `${title}, page ${number}` });
     await expect(image).toBeVisible({ timeout: 30_000 });
     // A broken image would be visible too, as an empty box: check the browser decoded it.
-    expect(
-      await image.evaluate((element) => (element as unknown as { naturalWidth: number }).naturalWidth),
-    ).toBeGreaterThan(0);
+    await expect
+      .poll(() => image.evaluate((element) => (element as unknown as { naturalWidth: number }).naturalWidth))
+      .toBeGreaterThan(0);
   }
 
   const download = page.waitForEvent("download");
@@ -56,10 +66,8 @@ test("a document is uploaded, previewed, downloaded and listed", async ({ page }
   expect(saved.suggestedFilename()).toBe("rental-contract.pdf");
   expect(Buffer.compare(await readFile(await saved.path()), contract)).toBe(0);
 
-  await page.getByRole("link", { name: "← Library" }).click();
-  const card = page.getByRole("link", { name: new RegExp(title) });
+  await page.getByRole("link", { name: "Library", exact: true }).click();
   await expect(card).toBeVisible();
-  expect(await page.evaluate(fitsTheScreen)).toBe(true);
   // The cover is decorative (the card names the document), so it has no role to find it by.
   await expect(card.locator("img")).toHaveJSProperty("complete", true);
 });

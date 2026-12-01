@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@solidjs/testing-library";
+import { cleanup, render, screen } from "@solidjs/testing-library";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.mock("../../lib/api", () => import("../../test/fake-api"));
@@ -34,9 +34,10 @@ describe("a document", () => {
     await screen.findByRole("heading", { name: "Rental contract", level: 1 });
 
     const [pdf, text] = document.files;
-    const pages = within(screen.getByRole("region", { name: "contract.pdf" })).getAllByRole("img");
+    // The first page shows the library's small picture until the full page has loaded.
+    const pages = screen.getAllByRole("img", { name: /^Rental contract, page/ });
     expect(pages.map((page) => page.getAttribute("src"))).toEqual([
-      `/api/files/${pdf?.id}/pages/1`,
+      `/api/files/${pdf?.id}/thumb`,
       `/api/files/${pdf?.id}/pages/2`,
     ]);
     expect(screen.getByRole("link", { name: "Download contract.pdf" }).getAttribute("href")).toBe(
@@ -51,11 +52,11 @@ describe("a document", () => {
     const document = addDocument({ title: "Scan" }, [{ name: "scan.png", preview: "pending", pages: 0 }]);
     visit(`/documents/${document.id}`);
 
-    await screen.findByText(/The vault is making the preview/);
+    await screen.findByText("Preview coming");
     finishPreviews(1);
 
     expect(
-      await screen.findByRole("img", { name: "scan.png, page 1 of 1" }, { timeout: PREVIEW_POLL_MS * 2 }),
+      await screen.findByRole("img", { name: "Scan, page 1" }, { timeout: PREVIEW_POLL_MS * 2 }),
     ).toBeTruthy();
   });
 

@@ -25,12 +25,37 @@ export function transition(update: () => unknown, kind?: "page" | "document"): P
   });
   // A skipped or interrupted transition rejects these; the update still happened.
   running.ready.catch(() => {});
-  return running.finished.then(
-    () => undefined,
-    () => undefined,
-  ).finally(() => {
-    if (root.dataset.viewTransition === kind) delete root.dataset.viewTransition;
-  });
+  return running.finished
+    .then(
+      () => undefined,
+      () => undefined,
+    )
+    .finally(() => {
+      if (root.dataset.viewTransition === kind) delete root.dataset.viewTransition;
+    });
+}
+
+/**
+ * Changes what the library shows, such as another person, and lets the cards
+ * glide to their new places. The transition waits until the cards in `watched`
+ * have changed, or half a second at most.
+ */
+export function rearrange(update: () => void, watched: Element | undefined): Promise<void> {
+  return transition(
+    () =>
+      new Promise<void>((resolve) => {
+        const done = () => {
+          observer.disconnect();
+          clearTimeout(timer);
+          // One frame more, so the new cards are laid out before the picture is taken.
+          requestAnimationFrame(() => resolve());
+        };
+        const observer = new MutationObserver(done);
+        const timer = setTimeout(done, 500);
+        if (watched) observer.observe(watched, { childList: true, subtree: true, characterData: true });
+        update();
+      }),
+  );
 }
 
 /** Waits until a change the router started has landed on screen, or a few seconds at most. */

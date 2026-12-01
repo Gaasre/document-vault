@@ -1,5 +1,19 @@
-import { type DocumentSummary, fileUrls } from "@document-vault/contract";
-import { Button, DropAnywhere, Hero, PageWidth, SheetIcon, StackIcon } from "@document-vault/ui";
+import {
+  type DocumentFilter,
+  type DocumentSummary,
+  fileUrls,
+  type SnippetPart,
+} from "@document-vault/contract";
+import {
+  Button,
+  DropAnywhere,
+  type HeadingPerson,
+  Hero,
+  PageWidth,
+  PeopleHeading,
+  SheetIcon,
+  StackIcon,
+} from "@document-vault/ui";
 import { useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Loading, onSettled, Show } from "solid-js";
@@ -7,22 +21,39 @@ import { api } from "../../lib/api";
 import { fileExtension, formatCalendarDay } from "../../lib/format";
 import { handOffFiles } from "../../lib/hand-off";
 import { libraryVersion } from "../../lib/library-refresh";
+import { useLibrarySearch } from "../../lib/library-search";
 import { refreshWhile } from "../../lib/poll";
-import { useGo } from "../../lib/view-transition";
+import { rearrange, useGo } from "../../lib/view-transition";
 import styles from "./library-page.module.css";
 
 /**
  * The library: every document, newest added first, as cards showing each
- * document's first page. A document, adding one and settings open over it
- * (its children), so it keeps its place underneath. Search and filters arrive
- * with their own feature.
+ * document's first page. Its title is the household, and choosing a person
+ * shows only their documents. Searching, in the island above, lists the best
+ * matches first, and a match inside a file shows the words around it.
+ * A document, adding one and settings open over it (its children), so it
+ * keeps its place underneath.
  */
 export function LibraryPage(props: { children?: JSX.Element }) {
   const location = useLocation();
   const go = useGo();
+  const search = useLibrarySearch();
   const covered = () => location.pathname !== "/";
-  // Each page of results after the first is asked for by the cursor the page before it gave.
-  const [cursors, setCursors] = createSignal<(string | undefined)[]>([undefined]);
+  // Each page of results after the first is asked for by the cursor the page
+  // before it gave. Another search starts again from the first page.
+  const [cursors, setCursors] = createSignal<(string | undefined)[]>(() => {
+    search.filter();
+    return [undefined];
+  });
+  let results: HTMLElement | undefined;
+
+  const people = createMemo((): HeadingPerson[] => {
+    const persons = search.facets().persons;
+    const everyone = persons.reduce((sum, person) => sum + person.count, 0);
+    return [{ id: null, name: "Everyone", count: everyone }, ...persons];
+  });
+  // A vault with no documents yet shows its welcome instead of the heading.
+  const empty = () => !search.narrowed() && people()[0]?.count === 0;
 
   function add(files: File[]) {
     handOffFiles(files);
@@ -34,19 +65,37 @@ export function LibraryPage(props: { children?: JSX.Element }) {
       <PageWidth>
         <main class={styles.library} inert={covered()}>
           <h1 class="visually-hidden">Library</h1>
-          <For each={cursors()}>
-            {(cursor, index) => (
-              <Loading>
-                <ResultPage
-                  cursor={cursor}
-                  first={index() === 0}
-                  last={index() === cursors().length - 1}
-                  onMore={(next) => setCursors((list) => [...list, next])}
-                  onFiles={add}
-                />
-              </Loading>
-            )}
-          </For>
+          <Show when={!empty()}>
+            <div class={styles.head}>
+              <PeopleHeading
+                people={people()}
+                chosen={search.filter().personId ?? null}
+                onChoose={(id) => rearrange(() => search.set({ person: id }), results)}
+              />
+            </div>
+          </Show>
+          <div ref={(element) => (results = element)}>
+            <For each={cursors()}>
+              {(cursor, index) => (
+                <Loading>
+                  <ResultPage
+                    filter={search.filter()}
+                    cursor={cursor}
+                    first={index() === 0}
+                    last={index() === cursors().length - 1}
+                    onMore={(next) => setCursors((list) => [...list, next])}
+                    onFiles={add}
+                    onClear={() =>
+                      rearrange(
+                        () => search.set({ q: null, person: null, type: null, tag: null, year: null }),
+                        results,
+                      )
+                    }
+                  />
+                </Loading>
+              )}
+            </For>
+          </div>
         </main>
       </PageWidth>
       <Show when={!covered()}>
@@ -58,17 +107,23 @@ export function LibraryPage(props: { children?: JSX.Element }) {
 }
 
 function ResultPage(props: {
+  filter: DocumentFilter;
   cursor: string | undefined;
   first: boolean;
   last: boolean;
   onMore: (cursor: string) => void;
   onFiles: (files: File[]) => void;
+  onClear: () => void;
 }) {
   const results = createMemo(() => {
     libraryVersion();
-    return api.documents.list({ cursor: props.cursor });
+    return api.documents.list({ ...props.filter, cursor: props.cursor });
   });
-  refreshWhile(() => results().items.some((item) => item.cover.preview === "pending"), results);
+  refreshWhile(
+    () => results().items.some((item) => item.cover.preview === "pending" || item.readingText),
+    results,
+  );
+  const narrowed = () => Object.values(props.filter).some((value) => value !== undefined);
   // The first cards rise in one after another, once, when the library first shows.
   const [entering, setEntering] = createSignal(() => props.first);
   onSettled(() => {
@@ -79,9 +134,22 @@ function ResultPage(props: {
   return (
     <>
       <Show when={props.first && results().items.length === 0}>
-        <Hero title="Your vault is ready" line="Drop your first document anywhere.">
-          <ChooseFiles onFiles={props.onFiles} />
-        </Hero>
+        <Show
+          when={narrowed()}
+          fallback={
+            <Hero title="Your vault is ready" line="Drop your first document anywhere.">
+              <ChooseFiles onFiles={props.onFiles} />
+            </Hero>
+          }
+        >
+          <div class={styles.nothing}>
+            <h2>Nothing matches</h2>
+            <p dir="auto">{nothingLine(props.filter)}</p>
+            <button type="button" class={styles.pillButton} onClick={() => props.onClear()}>
+              Clear search and filters
+            </button>
+          </div>
+        </Show>
       </Show>
       <Show when={results().items.length > 0}>
         <ul
@@ -101,7 +169,7 @@ function ResultPage(props: {
       <Show when={props.last && results().nextCursor}>
         {(next) => (
           <div class={styles.more}>
-            <button type="button" class={styles.moreButton} onClick={() => props.onMore(next())}>
+            <button type="button" class={styles.pillButton} onClick={() => props.onMore(next())}>
               Show more
             </button>
           </div>
@@ -109,6 +177,26 @@ function ResultPage(props: {
       </Show>
     </>
   );
+}
+
+/** Keeps only a few words before the first hit, so the hit shows on a narrow card. */
+function nearHit(parts: SnippetPart[]): SnippetPart[] {
+  const first = parts.findIndex((part) => part.match);
+  const before = parts
+    .slice(0, first)
+    .map((part) => part.text)
+    .join("");
+  if (first <= 0 || before.length <= 14) return parts;
+  const end = before.slice(-14);
+  return [{ text: `…${end.slice(end.indexOf(" ") + 1)}`, match: false }, ...parts.slice(first)];
+}
+
+/** Why nothing shows: the searched words, or only the filters. */
+function nothingLine(filter: DocumentFilter): string {
+  if (!filter.q) return "No document fits these filters yet.";
+  const { q: _, ...filters } = filter;
+  const others = Object.values(filters).some((value) => value !== undefined);
+  return `No document contains “${filter.q}”${others ? " with these filters" : ""}.`;
 }
 
 /** The empty vault's one button, which opens the file picker. */
@@ -169,6 +257,9 @@ function DocumentCard(props: { document: DocumentSummary; order: number }) {
             draggable={false}
           />
         </Show>
+        <Show when={props.document.readingText}>
+          <span class={styles.reading}>Reading text</span>
+        </Show>
         <Show when={props.document.fileCount > 1}>
           <span class={styles.badge}>
             <StackIcon />
@@ -180,10 +271,27 @@ function DocumentCard(props: { document: DocumentSummary; order: number }) {
           <span class={styles.title} dir="auto">
             {props.document.title}
           </span>
-          <span class={styles.meta}>
-            <span dir="auto">{meta()}</span>
-            <Show when={props.document.date}>{(date) => <span>{formatCalendarDay(date())}</span>}</Show>
-          </span>
+          <Show
+            when={props.document.snippet}
+            fallback={
+              <span class={styles.meta}>
+                <span dir="auto">{meta()}</span>
+                <Show when={props.document.date}>{(date) => <span>{formatCalendarDay(date())}</span>}</Show>
+              </span>
+            }
+          >
+            {(parts) => (
+              <span class={styles.snippet} dir="auto">
+                <For each={nearHit(parts())} keyed={false}>
+                  {(part) => (
+                    <Show when={part().match} fallback={part().text}>
+                      <mark>{part().text}</mark>
+                    </Show>
+                  )}
+                </For>
+              </span>
+            )}
+          </Show>
           <Show when={props.document.tags.length > 0}>
             <span class={styles.reveal}>
               <span>

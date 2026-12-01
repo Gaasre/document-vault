@@ -12,7 +12,7 @@ test.describe("someone signed out", () => {
     await page.getByLabel("Email").fill(admin.email);
     await page.getByLabel("Password", { exact: true }).fill("not the right password");
     await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("alert")).toHaveText("The email or password is not right.");
+    await expect(page.getByText("That email and password do not match.")).toBeVisible();
 
     await signIn(page, admin.email, admin.password);
     await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
@@ -24,7 +24,9 @@ test.describe("someone signed out", () => {
       sameSite: "Lax",
     });
 
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.goto("/");
+    await page.getByRole("button", { name: `Account of ${admin.name}` }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
     await page.goto("/");
     await expect(page).toHaveURL(/\/sign-in$/);

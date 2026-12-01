@@ -57,7 +57,7 @@ export interface ScreenProps {
  */
 export function Screen(props: ScreenProps) {
   let back: HTMLAnchorElement | undefined;
-  let screen: HTMLDivElement | undefined;
+  let screen: HTMLElement | undefined;
 
   onSettled(() => {
     const root = document.documentElement;
@@ -78,7 +78,12 @@ export function Screen(props: ScreenProps) {
   });
 
   return (
-    <div ref={(element) => (screen = element)} class={styles.screen} tabindex="-1" aria-label={props.label} role="region">
+    <section
+      ref={(element) => (screen = element)}
+      class={styles.screen}
+      tabindex="-1"
+      aria-label={props.label}
+    >
       <TopBar width={props.width ?? "wide"}>
         <a ref={(element) => (back = element)} class={styles.back} href={props.backHref}>
           <BackIcon />
@@ -91,7 +96,7 @@ export function Screen(props: ScreenProps) {
           {props.children}
         </main>
       </div>
-    </div>
+    </section>
   );
 }
 

@@ -35,6 +35,7 @@ import { errorMessage } from "../../lib/errors";
 import { fileExtension, formatCalendarDay, formatFileSize, titleFromFileName } from "../../lib/format";
 import { takeHandedOffFiles } from "../../lib/hand-off";
 import { refreshLibrary } from "../../lib/library-refresh";
+import { useLibrarySearch } from "../../lib/library-search";
 import { useGo } from "../../lib/view-transition";
 import styles from "./add-page.module.css";
 import { createDocument, createUploadChoices } from "./upload.data";
@@ -52,6 +53,7 @@ type Missing = { title?: boolean; person?: boolean; type?: boolean };
  */
 export function AddPage() {
   const go = useGo();
+  const library = useLibrarySearch();
   const choices = createUploadChoices();
   const queue = createUploadQueue();
   const [title, setTitle] = createSignal("");
@@ -125,7 +127,9 @@ export function AddPage() {
     })),
   );
 
-  const personOptions = createMemo(() => choices.persons().map((person) => ({ value: person.id, label: person.name })));
+  const personOptions = createMemo(() =>
+    choices.persons().map((person) => ({ value: person.id, label: person.name })),
+  );
   const typeOptions = createMemo(() => choices.types().map((type) => ({ value: type.id, label: type.name })));
   const typeName = () => choices.types().find((type) => type.id === typeId())?.name;
 
@@ -171,7 +175,7 @@ export function AddPage() {
 
   return (
     <Screen
-      backHref="/"
+      backHref={library.href()}
       label="Add a document"
       actions={
         <Show when={queue.files.length > 0}>
@@ -183,7 +187,10 @@ export function AddPage() {
         </Show>
       }
     >
-      <DropAnywhere label={queue.files.length > 0 ? "Drop to add" : "Drop to add a document"} onFiles={addFiles} />
+      <DropAnywhere
+        label={queue.files.length > 0 ? "Drop to add" : "Drop to add a document"}
+        onFiles={addFiles}
+      />
       <Show
         when={queue.files.length > 0}
         fallback={
@@ -246,7 +253,12 @@ export function AddPage() {
                 </Menu>
               </DetailRow>
               <DetailRow label="Date">
-                <DateValue label="Date on the document" value={date()} onChange={setDate} format={formatCalendarDay} />
+                <DateValue
+                  label="Date on the document"
+                  value={date()}
+                  onChange={setDate}
+                  format={formatCalendarDay}
+                />
               </DetailRow>
               <DetailRow label="Tags" wrap>
                 <TagsInput label="Add a tag" value={tags()} onChange={setTags} />
@@ -258,8 +270,17 @@ export function AddPage() {
               onMove={(key, to) => queue.move(key, to)}
               actions={(item) => (
                 <>
-                  <Show when={queue.files.find((file) => file.key === item.key)?.status === "failed" && queue.files.find((file) => file.key === item.key)?.source}>
-                    <IconButton size="sm" label={`Upload ${item.name} again`} onClick={() => queue.retry(item.key)}>
+                  <Show
+                    when={
+                      queue.files.find((file) => file.key === item.key)?.status === "failed" &&
+                      queue.files.find((file) => file.key === item.key)?.source
+                    }
+                  >
+                    <IconButton
+                      size="sm"
+                      label={`Upload ${item.name} again`}
+                      onClick={() => queue.retry(item.key)}
+                    >
                       <RetryIcon />
                     </IconButton>
                   </Show>
@@ -358,7 +379,13 @@ function NewTypeDialog(props: {
       onSubmit={submit}
     >
       <FieldGroup surface="dialog" error={problem()} attempt={attempt()}>
-        <TextField label="Type" name="name" maxLength={40} invalid={problem() !== undefined} onInput={() => setProblem(undefined)} />
+        <TextField
+          label="Type"
+          name="name"
+          maxLength={40}
+          invalid={problem() !== undefined}
+          onInput={() => setProblem(undefined)}
+        />
       </FieldGroup>
     </Dialog>
   );

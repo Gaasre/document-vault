@@ -3,7 +3,8 @@
     display: grid;
     align-items: center;
     min-height: 100dvh;
-    padding-inline: max(var(--space-4), env(safe-area-inset-left, 0px)) max(var(--space-4), env(safe-area-inset-right, 0px));
+    padding-inline: max(var(--space-4), env(safe-area-inset-left, 0px))
+      max(var(--space-4), env(safe-area-inset-right, 0px));
   }
 
   .box {

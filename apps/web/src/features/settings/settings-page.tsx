@@ -20,6 +20,7 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Match, Show, Switch, useContext } from "solid-js";
 import { auth } from "../../lib/api";
 import { errorMessage } from "../../lib/errors";
+import { useLibrarySearch } from "../../lib/library-search";
 import { loadPage } from "../../lib/page";
 import { SessionContext, signedInMember } from "../../lib/session";
 import { applyTheme, savedTheme, type Theme } from "../../lib/theme";
@@ -28,12 +29,13 @@ import styles from "./settings-page.module.css";
 
 /** Settings, over the library: the People list for the admin, the types, and how the app looks. */
 export function SettingsPage() {
+  const library = useLibrarySearch();
   const { session } = useContext(SessionContext);
   const me = createMemo(() => signedInMember(session()));
   const info = createSystemInfo();
 
   return (
-    <Screen backHref="/" label="Settings" width="narrow">
+    <Screen backHref={library.href()} label="Settings" width="narrow">
       <h1 class={styles.title}>Settings</h1>
       <Show when={me()?.role === "admin"}>
         <Row title="People">
@@ -114,7 +116,11 @@ function People(props: { myId: string }) {
               />
             </Match>
             <Match when={open()?.kind === "sign-in"}>
-              <SignInDialog person={who} onClose={close} onAllow={(signIn) => actions.allowSignIn(who.id, signIn)} />
+              <SignInDialog
+                person={who}
+                onClose={close}
+                onAllow={(signIn) => actions.allowSignIn(who.id, signIn)}
+              />
             </Match>
             <Match when={open()?.kind === "stop"}>
               <ConfirmDialog
@@ -125,7 +131,9 @@ function People(props: { myId: string }) {
                 cancelLabel="Keep"
                 confirmLabel="Stop sign-in"
                 pendingLabel="Stopping"
-                onConfirm={() => confirmed(() => actions.stopSignIn(who.id), `${who.name} can no longer sign in`)}
+                onConfirm={() =>
+                  confirmed(() => actions.stopSignIn(who.id), `${who.name} can no longer sign in`)
+                }
               />
             </Match>
             <Match when={open()?.kind === "remove"}>
@@ -162,7 +170,8 @@ async function confirmed(change: () => Promise<unknown>, done: string) {
 }
 
 function PersonRow(props: { person: PersonDetails; isMe: boolean; onOpen: (open: Open) => void }) {
-  const open = (kind: "rename" | "password" | "sign-in" | "stop" | "remove") => props.onOpen({ kind, person: props.person });
+  const open = (kind: "rename" | "password" | "sign-in" | "stop" | "remove") =>
+    props.onOpen({ kind, person: props.person });
   const isAdmin = () => props.person.signIn?.role === "admin";
 
   async function signOut() {
@@ -265,7 +274,8 @@ function checkSignIn(data: FormData, form: ReturnType<typeof createDialogForm>):
   const password = String(data.get("password") ?? "");
   if (!email) form.fail("email", "Enter an email.");
   else if (!EMAIL.test(email)) form.fail("email", "That does not look like an email address.");
-  else if (password.length < MIN_PASSWORD_LENGTH) form.fail("password", `Use ${MIN_PASSWORD_LENGTH} characters or more.`);
+  else if (password.length < MIN_PASSWORD_LENGTH)
+    form.fail("password", `Use ${MIN_PASSWORD_LENGTH} characters or more.`);
   else return { email, password };
   return undefined;
 }
@@ -309,8 +319,18 @@ function AddPersonDialog(props: {
       pending={form.pending()}
       onSubmit={submit}
     >
-      <FieldGroup surface="dialog" error={form.problem()?.field === "name" ? form.problem()?.message : undefined} attempt={form.attempt()}>
-        <TextField label="Name" name="name" maxLength={60} invalid={form.invalid("name")} onInput={form.clear} />
+      <FieldGroup
+        surface="dialog"
+        error={form.problem()?.field === "name" ? form.problem()?.message : undefined}
+        attempt={form.attempt()}
+      >
+        <TextField
+          label="Name"
+          name="name"
+          maxLength={60}
+          invalid={form.invalid("name")}
+          onInput={form.clear}
+        />
       </FieldGroup>
       <SwitchField label="Can sign in" checked={canSignIn()} onChange={setCanSignIn} />
       <Show when={canSignIn()}>
@@ -330,7 +350,9 @@ function AddPersonDialog(props: {
 function SignInFields(props: { form: ReturnType<typeof createDialogForm> }) {
   const message = () => {
     const problem = props.form.problem();
-    return problem && (problem.field === "email" || problem.field === "password") ? problem.message : undefined;
+    return problem && (problem.field === "email" || problem.field === "password")
+      ? problem.message
+      : undefined;
   };
   return (
     <FieldGroup surface="dialog" error={message()} attempt={props.form.attempt()}>
@@ -356,7 +378,11 @@ function SignInFields(props: { form: ReturnType<typeof createDialogForm> }) {
   );
 }
 
-function RenameDialog(props: { person: PersonDetails; onClose: () => void; onRename: (name: string) => Promise<unknown> }) {
+function RenameDialog(props: {
+  person: PersonDetails;
+  onClose: () => void;
+  onRename: (name: string) => Promise<unknown>;
+}) {
   const form = createDialogForm();
 
   async function submit(element: HTMLFormElement) {
@@ -513,7 +539,13 @@ function Types() {
         onSubmit={submit}
       >
         <FieldGroup surface="dialog" error={form.problem()?.message} attempt={form.attempt()}>
-          <TextField label="Type" name="name" maxLength={40} invalid={form.invalid("name")} onInput={form.clear} />
+          <TextField
+            label="Type"
+            name="name"
+            maxLength={40}
+            invalid={form.invalid("name")}
+            onInput={form.clear}
+          />
         </FieldGroup>
       </Dialog>
     </>

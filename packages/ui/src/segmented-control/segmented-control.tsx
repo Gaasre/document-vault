@@ -12,7 +12,7 @@ export interface SegmentedControlProps<Value extends string> {
 /** A few choices side by side in one track; the chosen one is pressed. */
 export function SegmentedControl<Value extends string>(props: SegmentedControlProps<Value>) {
   return (
-    <div class={styles.track} role="group" aria-label={props.label}>
+    <fieldset class={styles.track} aria-label={props.label}>
       <For each={props.options}>
         {(option) => (
           <button
@@ -25,6 +25,6 @@ export function SegmentedControl<Value extends string>(props: SegmentedControlPr
           </button>
         )}
       </For>
-    </div>
+    </fieldset>
   );
 }

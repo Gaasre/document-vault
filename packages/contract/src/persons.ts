@@ -57,7 +57,10 @@ export const people = {
     .errors({ NOT_FOUND, CONFLICT: { message: "This person can already sign in." }, EMAIL_TAKEN })
     .input(PersonIdSchema.extend(SignInDetailsSchema.shape))
     .output(z.void()),
-  /** Sets a new password and ends the person's other sessions. */
+  /**
+   * Sets a new password for someone who forgot theirs, and signs them out
+   * everywhere. The admin changes their own with `me.changePassword`.
+   */
   setPassword: adminOnly
     .errors({ NOT_FOUND })
     .input(PersonIdSchema.extend({ password: PasswordSchema }))

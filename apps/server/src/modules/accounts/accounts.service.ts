@@ -1,4 +1,5 @@
 import type { Member, NewAccount, PersonDetails, SignInDetails } from "@document-vault/contract";
+import { isAPIError } from "better-auth/api";
 import type { Db } from "../../platform/db";
 import {
   createPerson,
@@ -17,7 +18,8 @@ import type { Auth } from "./auth";
  * passwords and sessions, the persons module owns the person, and these
  * functions keep the two together. There is one admin, created on the first
  * run, and only the admin lets people sign in, sets passwords, stops sign-in
- * and removes people. The admin always keeps their own sign-in.
+ * and removes people. The admin always keeps their own sign-in. Everyone
+ * changes their own password themselves, with their current one.
  */
 
 export interface AccountsDeps {
@@ -27,7 +29,7 @@ export interface AccountsDeps {
   onRename?: ((personId: string) => void) | undefined;
 }
 
-/** The admin making a change, with the request headers that carry their session. */
+/** The member making a change, with the request headers that carry their session. */
 export interface Actor {
   member: Member;
   headers: Headers;
@@ -39,7 +41,9 @@ export type AccountErrorReason =
   | "not-found"
   | "no-sign-in"
   | "already-signs-in"
-  | "is-admin";
+  | "is-admin"
+  | "is-self"
+  | "wrong-password";
 
 export class AccountError extends Error {
   constructor(readonly reason: AccountErrorReason) {
@@ -136,18 +140,36 @@ export async function allowSignIn(deps: AccountsDeps, admin: Actor, id: string, 
 
 /**
  * Sets a new password for a person who forgot theirs, and signs them out
- * everywhere. When the admin sets their own, only their other sessions end.
+ * everywhere. The admin's own password is changed like anyone's, with the
+ * current one (see changeOwnPassword).
  */
 export async function setPassword(deps: AccountsDeps, admin: Actor, id: string, password: string) {
+  if (id === admin.member.id) throw new AccountError("is-self");
   const userId = existing(deps, id).userId;
   if (!userId) throw new AccountError("no-sign-in");
   const headers = admin.headers;
   await deps.auth.api.setUserPassword({ body: { userId, newPassword: password }, headers });
-  if (id === admin.member.id) {
-    await deps.auth.api.revokeOtherSessions({ headers });
-  } else {
-    await deps.auth.api.revokeUserSessions({ body: { userId }, headers });
+  await deps.auth.api.revokeUserSessions({ body: { userId }, headers });
+}
+
+/**
+ * Changes the signed-in member's own password, once their current one checks
+ * out, and signs out their other devices. This one stays signed in.
+ */
+export async function changeOwnPassword(
+  deps: AccountsDeps,
+  member: Actor,
+  passwords: { currentPassword: string; newPassword: string },
+) {
+  const headers = member.headers;
+  try {
+    await deps.auth.api.changePassword({ body: passwords, headers });
+  } catch (error) {
+    if (isAPIError(error) && error.body?.code === "INVALID_PASSWORD")
+      throw new AccountError("wrong-password");
+    throw error;
   }
+  await deps.auth.api.revokeOtherSessions({ headers });
 }
 
 /**

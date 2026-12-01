@@ -1,4 +1,4 @@
-# Document Vault for Docker Compose, or TrueNAS SCALE's "Install via YAML".
+# Document Vault for Docker Compose. On TrueNAS SCALE, follow docs/install.md instead.
 # Change the values marked "change me", then run `docker compose up -d`.
 # README.md explains every setting.
 
@@ -18,5 +18,5 @@ services:
       LOG_LEVEL: info
     volumes:
       # Everything the vault stores lives here: the database and your original files.
-      # On TrueNAS, point it at a dataset, e.g. /mnt/<pool>/apps/document-vault (change me).
+      # The vault runs as user 1000, which must own this folder: mkdir data && sudo chown 1000:1000 data
       - ./data:/data

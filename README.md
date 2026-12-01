@@ -2,9 +2,9 @@
 
 A small, self-hosted vault for a household's documents. Upload an ID scan, a payslip or a contract once, say who it belongs to, and find it again in seconds with one search box that also reads the text inside scans.
 
-> **Status: in development.** There is no release yet. This README describes what v1 will do.
+> **Status: first release, v0.1.0.** [docs/install.md](docs/install.md) walks through installing it on TrueNAS SCALE with Cloudflare Tunnel.
 
-## What v1 does
+## What it does
 
 - Keeps every household document in one place, each with a title, a date, a person (you, a child, the car, the flat), a type and free tags. No folders.
 - Holds several ordered files per document, like the front and back of an ID card.
@@ -17,9 +17,10 @@ It deliberately leaves out AI, notifications, folders, share links and multi-hou
 
 ## Running it
 
-Document Vault ships as one Docker image with one data folder. With Docker Compose, or TrueNAS SCALE's "Install via YAML", use [compose.yaml](compose.yaml):
+Document Vault ships as one Docker image with one data folder. On TrueNAS SCALE, follow [docs/install.md](docs/install.md), which also sets up remote access through Cloudflare Tunnel. On any other Docker host, put [compose.yaml](compose.yaml) in a folder and run:
 
 ```sh
+mkdir data && sudo chown 1000:1000 data   # the vault runs as user 1000 and must own its data folder
 docker compose up -d
 ```
 

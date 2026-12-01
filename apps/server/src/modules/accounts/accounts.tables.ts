@@ -9,7 +9,7 @@ import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqli
 
 const time = (name: string) => integer(name, { mode: "timestamp_ms" });
 
-/** A household member's account. The admin plugin adds the role and ban fields. */
+/** How a person signs in; each one belongs to one person (see persons.tables.ts). The admin plugin adds the role and ban fields. */
 export const user = sqliteTable(
   "user",
   {

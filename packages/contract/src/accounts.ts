@@ -2,16 +2,18 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 /**
- * Accounts: the first-run setup, the signed-in member, and the admin's list of
- * household members. Signing in and out are Better Auth's own routes under
- * /api/auth, not procedures, because they set and clear the session cookie.
+ * Accounts: the first-run setup and the member who is signed in. An account is
+ * a person who can sign in (see persons.ts); the admin manages that from the
+ * People list. Signing in and out are Better Auth's own routes under /api/auth,
+ * not procedures, because they set and clear the session cookie.
  */
 
 /** Long enough to resist guessing over the internet, short enough to type on a phone. */
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_LENGTH = 128;
 
-export const NameSchema = z.string().trim().min(1).max(100);
+/** A person's name, which is also how someone who signs in is shown. */
+export const NameSchema = z.string().trim().min(1).max(60);
 
 /** Emails are compared in lowercase, as Better Auth stores them. */
 export const EmailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
@@ -22,12 +24,12 @@ export const RoleSchema = z.enum(["admin", "member"]);
 
 export type Role = z.infer<typeof RoleSchema>;
 
+/** Someone signed in. The id is their person's id. */
 export const MemberSchema = z.object({
   id: z.string(),
   name: z.string(),
   email: z.string(),
   role: RoleSchema,
-  createdAt: z.date(),
 });
 
 export type Member = z.infer<typeof MemberSchema>;
@@ -40,15 +42,25 @@ export const NewAccountSchema = z.object({
 
 export type NewAccount = z.infer<typeof NewAccountSchema>;
 
+/** What a person signs in with. */
+export const SignInDetailsSchema = z.object({
+  email: EmailSchema,
+  password: PasswordSchema,
+});
+
+export type SignInDetails = z.infer<typeof SignInDetailsSchema>;
+
 /** The errors the server's guards answer with, before a procedure runs. */
 export const AUTH_ERRORS = {
   UNAUTHORIZED: { message: "Sign in to continue." },
   FORBIDDEN: { message: "Only the admin can do this." },
 } as const;
 
-const signedIn = oc.errors({ UNAUTHORIZED: AUTH_ERRORS.UNAUTHORIZED });
+/** The base of every procedure a member calls once signed in. */
+export const signedIn = oc.errors({ UNAUTHORIZED: AUTH_ERRORS.UNAUTHORIZED });
 
-const adminOnly = signedIn.errors({ FORBIDDEN: AUTH_ERRORS.FORBIDDEN });
+/** The base of every procedure only the admin may call. */
+export const adminOnly = signedIn.errors({ FORBIDDEN: AUTH_ERRORS.FORBIDDEN });
 
 /** First run. Both procedures are public: they work only while no account exists. */
 export const setup = {
@@ -62,23 +74,4 @@ export const setup = {
 /** The member who is signed in. */
 export const me = {
   get: signedIn.output(MemberSchema),
-};
-
-/** The household's accounts, managed by the admin. */
-export const members = {
-  list: adminOnly.output(z.array(MemberSchema)),
-  create: adminOnly
-    .errors({ CONFLICT: { message: "An account with this email already exists." } })
-    .input(NewAccountSchema)
-    .output(MemberSchema),
-  /** Sets a new password and ends the member's other sessions. The app sends no email. */
-  setPassword: adminOnly
-    .errors({ NOT_FOUND: { message: "This account no longer exists." } })
-    .input(z.object({ id: z.string(), password: PasswordSchema }))
-    .output(z.void()),
-  /** Removes an account and ends its sessions. Its documents stay with the household. */
-  remove: adminOnly
-    .errors({ NOT_FOUND: { message: "This account no longer exists." } })
-    .input(z.object({ id: z.string() }))
-    .output(z.void()),
 };

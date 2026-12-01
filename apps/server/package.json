@@ -16,9 +16,11 @@
     "better-auth": "1.7.29",
     "drizzle-orm": "0.45.4",
     "hono": "4.13.23",
+    "sharp": "0.35.5",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@document-vault/fixtures": "workspace:*",
     "@orpc/client": "1.17.3",
     "drizzle-kit": "0.31.11"
   }

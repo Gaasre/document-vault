@@ -1,19 +1,22 @@
 import type { Member } from "@document-vault/contract";
 import { os } from "../../orpc";
+import { PersonError, renamePerson } from "../persons/persons.service";
 import type { AuthGuards } from "./accounts.guards";
 import {
   AccountError,
   type AccountsDeps,
   type Actor,
+  addPerson,
+  allowSignIn,
   createAdmin,
-  createMember,
-  listMembers,
+  listPeople,
   needsSetup,
-  removeMember,
-  setMemberPassword,
+  removePersonAndSignIn,
+  setPassword,
+  stopSignIn,
 } from "./accounts.service";
 
-/** The setup, me and members slices of the contract. */
+/** The setup, me and people slices of the contract. */
 export function createAccountsRouter(deps: AccountsDeps, guards: AuthGuards) {
   const signedIn = os.use(guards.signedIn);
   const adminOnly = os.use(guards.adminOnly);
@@ -26,7 +29,7 @@ export function createAccountsRouter(deps: AccountsDeps, guards: AuthGuards) {
         try {
           return await createAdmin(deps, input);
         } catch (error) {
-          if (isAccountError(error, "already-set-up")) throw errors.CONFLICT();
+          if (reasonOf(error) === "already-set-up") throw errors.CONFLICT();
           throw error;
         }
       }),
@@ -36,35 +39,71 @@ export function createAccountsRouter(deps: AccountsDeps, guards: AuthGuards) {
       get: signedIn.me.get.handler(({ context }) => context.member),
     },
 
-    members: {
-      list: adminOnly.members.list.handler(() => listMembers(deps)),
+    people: {
+      list: adminOnly.people.list.handler(() => listPeople(deps)),
 
-      create: adminOnly.members.create.handler(async ({ input, context, errors }) => {
+      create: adminOnly.people.create.handler(async ({ input, context, errors }) => {
         try {
-          return await createMember(deps, actor(context), input);
+          return await addPerson(deps, actor(context), input);
         } catch (error) {
-          if (isAccountError(error, "email-taken")) throw errors.CONFLICT();
+          if (reasonOf(error) === "name-taken") throw errors.CONFLICT();
+          if (reasonOf(error) === "email-taken") throw errors.EMAIL_TAKEN();
           throw error;
         }
       }),
 
-      setPassword: adminOnly.members.setPassword.handler(async ({ input, context, errors }) => {
+      rename: adminOnly.people.rename.handler(({ input, errors }) => {
         try {
-          await setMemberPassword(deps, actor(context), input.id, input.password);
+          renamePerson(deps, input.id, input.name);
         } catch (error) {
-          if (isAccountError(error, "not-found")) throw errors.NOT_FOUND();
+          if (reasonOf(error) === "not-found") throw errors.NOT_FOUND();
+          if (reasonOf(error) === "name-taken") throw errors.CONFLICT();
           throw error;
         }
       }),
 
-      remove: adminOnly.members.remove.handler(async ({ input, context, errors }) => {
+      allowSignIn: adminOnly.people.allowSignIn.handler(async ({ input, context, errors }) => {
+        const { id, ...signIn } = input;
         try {
-          await removeMember(deps, actor(context), input.id);
+          await allowSignIn(deps, actor(context), id, signIn);
         } catch (error) {
-          if (isAccountError(error, "not-found")) throw errors.NOT_FOUND();
-          if (isAccountError(error, "admin-cannot-be-removed")) {
-            throw errors.FORBIDDEN({ message: "The admin's own account cannot be removed." });
-          }
+          if (reasonOf(error) === "not-found") throw errors.NOT_FOUND();
+          if (reasonOf(error) === "already-signs-in") throw errors.CONFLICT();
+          if (reasonOf(error) === "email-taken") throw errors.EMAIL_TAKEN();
+          throw error;
+        }
+      }),
+
+      setPassword: adminOnly.people.setPassword.handler(async ({ input, context, errors }) => {
+        try {
+          await setPassword(deps, actor(context), input.id, input.password);
+        } catch (error) {
+          if (reasonOf(error) === "not-found") throw errors.NOT_FOUND();
+          if (reasonOf(error) === "no-sign-in")
+            throw errors.NOT_FOUND({ message: "This person cannot sign in." });
+          throw error;
+        }
+      }),
+
+      stopSignIn: adminOnly.people.stopSignIn.handler(async ({ input, context, errors }) => {
+        try {
+          await stopSignIn(deps, actor(context), input.id);
+        } catch (error) {
+          if (reasonOf(error) === "not-found") throw errors.NOT_FOUND();
+          if (reasonOf(error) === "is-admin")
+            throw errors.FORBIDDEN({ message: "The admin always signs in." });
+          throw error;
+        }
+      }),
+
+      remove: adminOnly.people.remove.handler(async ({ input, context, errors }) => {
+        try {
+          await removePersonAndSignIn(deps, actor(context), input.id);
+        } catch (error) {
+          if (reasonOf(error) === "not-found") throw errors.NOT_FOUND();
+          if (reasonOf(error) === "has-documents") throw errors.CONFLICT();
+          if (reasonOf(error) === "is-admin")
+            throw errors.FORBIDDEN({ message: "The admin cannot be removed." });
           throw error;
         }
       }),
@@ -77,6 +116,7 @@ function actor(context: { member: Member; reqHeaders?: Headers | undefined }): A
   return { member: context.member, headers: context.reqHeaders ?? new Headers() };
 }
 
-function isAccountError(error: unknown, reason: AccountError["reason"]): boolean {
-  return error instanceof AccountError && error.reason === reason;
+/** Why a use case refused, for the errors the contract names. */
+function reasonOf(error: unknown): string | undefined {
+  return error instanceof AccountError || error instanceof PersonError ? error.reason : undefined;
 }

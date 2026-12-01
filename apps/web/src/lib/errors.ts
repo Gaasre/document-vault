@@ -1,10 +1,19 @@
 import { ORPCError } from "@orpc/client";
 
+/** An upload the vault refused, with the vault's own words for why, such as the size limit. */
+export class UploadFailed extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UploadFailed";
+  }
+}
+
 /**
  * What to tell the person when a call fails. Errors the contract defines carry
  * a message written for people; anything else gets a general one.
  */
 export function errorMessage(error: unknown): string {
+  if (error instanceof UploadFailed) return error.message;
   if (error instanceof ORPCError) {
     if (error.defined) return error.message;
     if (error.status === 421) {

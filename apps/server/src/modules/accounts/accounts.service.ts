@@ -1,13 +1,23 @@
-import type { Member, NewAccount } from "@document-vault/contract";
+import type { Member, NewAccount, PersonDetails, SignInDetails } from "@document-vault/contract";
 import type { Db } from "../../platform/db";
-import { countUsers, findUserByEmail, findUserById, listUsers } from "./accounts.repo";
+import {
+  createPerson,
+  findPerson,
+  findPersonByUserId,
+  listPersonRecords,
+  type PersonRecord,
+  removePerson,
+  setPersonAccount,
+} from "../persons/persons.service";
+import { countUsers, findUserByEmail, listUsers, type UserRow } from "./accounts.repo";
 import type { Auth } from "./auth";
 
 /**
- * Accounts use cases. Better Auth owns passwords and sessions; these functions
- * own the household rules around them: one admin, created on the first run;
- * only the admin creates accounts, sets new passwords and removes accounts;
- * and the admin's own account cannot be removed.
+ * Accounts use cases. An account is how a person signs in: Better Auth owns
+ * passwords and sessions, the persons module owns the person, and these
+ * functions keep the two together. There is one admin, created on the first
+ * run, and only the admin lets people sign in, sets passwords, stops sign-in
+ * and removes people. The admin always keeps their own sign-in.
  */
 
 export interface AccountsDeps {
@@ -21,7 +31,13 @@ export interface Actor {
   headers: Headers;
 }
 
-export type AccountErrorReason = "already-set-up" | "email-taken" | "not-found" | "admin-cannot-be-removed";
+export type AccountErrorReason =
+  | "already-set-up"
+  | "email-taken"
+  | "not-found"
+  | "no-sign-in"
+  | "already-signs-in"
+  | "is-admin";
 
 export class AccountError extends Error {
   constructor(readonly reason: AccountErrorReason) {
@@ -35,19 +51,22 @@ export function needsSetup(deps: AccountsDeps): boolean {
 }
 
 /**
- * Creates the first account, the admin. It works only while no account exists.
- * If two setups race, the unique index on the admin role lets only one through.
+ * Creates the first person and their account, the admin. It works only while
+ * no account exists. If two setups race, the unique index on the admin role
+ * lets only one through.
  */
 export async function createAdmin(deps: AccountsDeps, input: NewAccount): Promise<Member> {
   if (!needsSetup(deps)) throw new AccountError("already-set-up");
+  let user: { id: string; email: string };
   try {
     // Called without a session: Better Auth allows that on the server, for exactly this.
-    const { user } = await deps.auth.api.createUser({ body: { ...input, role: "admin" } });
-    return toMember(user);
+    ({ user } = await deps.auth.api.createUser({ body: { ...input, role: "admin" } }));
   } catch (error) {
     if (!needsSetup(deps)) throw new AccountError("already-set-up");
     throw error;
   }
+  const person = createPerson(deps, input.name, user.id);
+  return { id: person.id, name: person.name, email: user.email, role: "admin" };
 }
 
 /**
@@ -60,59 +79,109 @@ export async function findSignedInMember(
 ): Promise<{ member: Member; setCookies: string[] } | undefined> {
   const result = await deps.auth.api.getSession({ headers, returnHeaders: true });
   if (!result.response) return undefined;
-  return { member: toMember(result.response.user), setCookies: result.headers.getSetCookie() };
+  const { user } = result.response;
+  const person = findPersonByUserId(deps, user.id);
+  if (!person) return undefined;
+  const member: Member = { id: person.id, name: person.name, email: user.email, role: roleOf(user) };
+  return { member, setCookies: result.headers.getSetCookie() };
 }
 
-export function listMembers(deps: AccountsDeps): Member[] {
-  return listUsers(deps.db).map(toMember);
+/** Every person, by name, with how they sign in if they do. */
+export function listPeople(deps: AccountsDeps): PersonDetails[] {
+  const users = new Map(listUsers(deps.db).map((user) => [user.id, user]));
+  return listPersonRecords(deps).map((person) => toDetails(person, users));
 }
 
-export async function createMember(deps: AccountsDeps, admin: Actor, input: NewAccount): Promise<Member> {
-  if (findUserByEmail(deps.db, input.email)) throw new AccountError("email-taken");
+/** Adds a person, and lets them sign in when sign-in details are given. */
+export async function addPerson(
+  deps: AccountsDeps,
+  admin: Actor,
+  input: { name: string; signIn?: SignInDetails | undefined },
+): Promise<PersonDetails> {
+  if (input.signIn && findUserByEmail(deps.db, input.signIn.email)) throw new AccountError("email-taken");
+  const person = createPerson(deps, input.name);
+  if (input.signIn) {
+    try {
+      await allowSignIn(deps, admin, person.id, input.signIn);
+    } catch (error) {
+      removePerson(deps, person.id);
+      throw error;
+    }
+  }
+  const users = new Map(listUsers(deps.db).map((user) => [user.id, user]));
+  return toDetails(existing(deps, person.id), users);
+}
+
+/** Gives a person an account, with an email and a password the admin tells them. */
+export async function allowSignIn(deps: AccountsDeps, admin: Actor, id: string, signIn: SignInDetails) {
+  const person = existing(deps, id);
+  if (person.userId) throw new AccountError("already-signs-in");
+  if (findUserByEmail(deps.db, signIn.email)) throw new AccountError("email-taken");
+  let userId: string;
   try {
-    const { user } = await deps.auth.api.createUser({ body: input, headers: admin.headers });
-    return toMember(user);
+    // Better Auth wants a name too; the vault always shows the person's.
+    const { user } = await deps.auth.api.createUser({
+      body: { name: person.name, ...signIn },
+      headers: admin.headers,
+    });
+    userId = user.id;
   } catch (error) {
-    if (findUserByEmail(deps.db, input.email)) throw new AccountError("email-taken");
+    if (findUserByEmail(deps.db, signIn.email)) throw new AccountError("email-taken");
     throw error;
+  }
+  setPersonAccount(deps, id, userId);
+}
+
+/**
+ * Sets a new password for a person who forgot theirs, and signs them out
+ * everywhere. When the admin sets their own, only their other sessions end.
+ */
+export async function setPassword(deps: AccountsDeps, admin: Actor, id: string, password: string) {
+  const userId = existing(deps, id).userId;
+  if (!userId) throw new AccountError("no-sign-in");
+  const headers = admin.headers;
+  await deps.auth.api.setUserPassword({ body: { userId, newPassword: password }, headers });
+  if (id === admin.member.id) {
+    await deps.auth.api.revokeOtherSessions({ headers });
+  } else {
+    await deps.auth.api.revokeUserSessions({ body: { userId }, headers });
   }
 }
 
 /**
- * Sets a new password for a member who forgot theirs, and signs them out
- * everywhere. When the admin sets their own, only their other sessions end.
+ * Removes a person's account, which signs them out everywhere. The person
+ * stays, with their documents; the database unlinks the account.
  */
-export async function setMemberPassword(deps: AccountsDeps, admin: Actor, id: string, password: string) {
-  if (!findUserById(deps.db, id)) throw new AccountError("not-found");
-  const headers = admin.headers;
-  await deps.auth.api.setUserPassword({ body: { userId: id, newPassword: password }, headers });
-  if (id === admin.member.id) {
-    await deps.auth.api.revokeOtherSessions({ headers });
-  } else {
-    await deps.auth.api.revokeUserSessions({ body: { userId: id }, headers });
-  }
+export async function stopSignIn(deps: AccountsDeps, admin: Actor, id: string) {
+  if (id === admin.member.id) throw new AccountError("is-admin");
+  const userId = existing(deps, id).userId;
+  if (userId) await deps.auth.api.removeUser({ body: { userId }, headers: admin.headers });
 }
 
-/** Removes an account and its sessions. The documents it added stay with the household. */
-export async function removeMember(deps: AccountsDeps, admin: Actor, id: string) {
-  if (id === admin.member.id) throw new AccountError("admin-cannot-be-removed");
-  if (!findUserById(deps.db, id)) throw new AccountError("not-found");
-  await deps.auth.api.removeUser({ body: { userId: id }, headers: admin.headers });
+/** Removes a person who has no documents left, and their account if they have one. */
+export async function removePersonAndSignIn(deps: AccountsDeps, admin: Actor, id: string) {
+  if (id === admin.member.id) throw new AccountError("is-admin");
+  const { userId } = existing(deps, id);
+  removePerson(deps, id);
+  if (userId) await deps.auth.api.removeUser({ body: { userId }, headers: admin.headers });
+}
+
+function existing(deps: AccountsDeps, id: string): PersonRecord {
+  const person = findPerson(deps, id);
+  if (!person) throw new AccountError("not-found");
+  return person;
+}
+
+function toDetails(person: PersonRecord, users: Map<string, UserRow>): PersonDetails {
+  const user = person.userId ? users.get(person.userId) : undefined;
+  return {
+    id: person.id,
+    name: person.name,
+    signIn: user ? { email: user.email, role: roleOf(user) } : null,
+  };
 }
 
 /** Better Auth calls a member a "user"; the vault calls them a member. */
-function toMember(user: {
-  id: string;
-  name: string;
-  email: string;
-  role?: string | null;
-  createdAt: Date;
-}): Member {
-  return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    role: user.role === "admin" ? "admin" : "member",
-    createdAt: user.createdAt,
-  };
+function roleOf(user: { role?: string | null }): Member["role"] {
+  return user.role === "admin" ? "admin" : "member";
 }

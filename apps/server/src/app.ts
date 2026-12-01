@@ -8,11 +8,18 @@ import {
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
+import { createRouteGuard } from "./modules/accounts/accounts.guards";
 import { createAuth, type SignInLimit } from "./modules/accounts/auth";
 import { authRoutes } from "./modules/accounts/auth.routes";
+import { documentsRoutes } from "./modules/documents/documents.routes";
+import { type DocumentsDeps, removeStaleUploads } from "./modules/documents/documents.service";
+import { createJobQueue, createWorker } from "./modules/jobs/jobs.service";
+import { previewJob } from "./modules/previews/previews.service";
 import { type ClientEnv, isAllowedOrigin, readClient, type TrustProxy } from "./platform/client";
 import type { Db } from "./platform/db";
 import type { Logger } from "./platform/logger";
+import type { PreviewTools } from "./platform/preview-tools";
+import { createStorage } from "./platform/storage";
 import { webAppRoutes } from "./platform/web-app";
 import { createRouter } from "./router";
 
@@ -21,6 +28,12 @@ export interface AppDeps {
   logger: Logger;
   /** The migrated database. */
   db: Db;
+  /** The data folder, where originals, previews and uploads in progress live beside the database. */
+  dataDir: string;
+  /** The largest file accepted, in bytes. */
+  maxUploadBytes: number;
+  /** poppler and libheif, or a fake in tests. */
+  previewTools: PreviewTools;
   /** Signs session cookies; generated into the data folder on first start. */
   authSecret: string;
   /** PUBLIC_URL and LOCAL_URL, those that are set. The API answers on these, or anywhere when empty. */
@@ -33,19 +46,54 @@ export interface AppDeps {
   signInLimit?: SignInLimit | undefined;
 }
 
+/** Work the vault does on its own, outside any request. */
+export interface Background {
+  /** Starts the job worker, and removes unclaimed uploads now and every hour. */
+  start(): void;
+  stop(): Promise<void>;
+  /** Runs every job due at `now`, such as previews; returns how many ran. */
+  runJobs(now?: number): Promise<number>;
+  /** Removes uploads no document claimed within a day; returns how many. */
+  removeStaleUploads(now?: number): Promise<number>;
+}
+
+export interface Vault {
+  /** The HTTP app: the web app, the API and the byte routes. */
+  app: Hono<ClientEnv>;
+  background: Background;
+}
+
+/** How often unclaimed uploads are looked for. */
+const CLEAN_UP_EVERY_MS = 60 * 60 * 1000;
+
 /**
- * Builds the whole HTTP app from its dependencies. main.ts calls it with real
- * ones; tests call it with temporary ones and send requests with app.request().
+ * Builds the whole vault from its dependencies. main.ts calls it with real
+ * ones and starts the background work; tests call it with temporary ones,
+ * send requests with app.request() and run jobs when they choose.
  * Bun passes the connection's address as `socketAddress` in the app's env.
  */
-export function createApp(deps: AppDeps): Hono<ClientEnv> {
+export function createApp(deps: AppDeps): Vault {
   const auth = createAuth({
     db: deps.db,
     secret: deps.authSecret,
     logger: deps.logger,
     signInLimit: deps.signInLimit,
   });
-  const router = createRouter({ version: deps.version, accounts: { db: deps.db, auth } });
+  const accounts = { db: deps.db, auth };
+  const storage = createStorage(deps.dataDir);
+  const jobs = createJobQueue(deps.db);
+  const documents: DocumentsDeps = { db: deps.db, storage, jobs, maxUploadBytes: deps.maxUploadBytes };
+  const worker = createWorker({
+    queue: jobs,
+    logger: deps.logger,
+    handlers: { preview: previewJob({ documents, storage, tools: deps.previewTools }) },
+  });
+  const router = createRouter({
+    db: deps.db,
+    system: { version: deps.version, maxUploadBytes: deps.maxUploadBytes },
+    accounts,
+    documents,
+  });
   const rpcHandler = new RPCHandler(router, {
     plugins: [
       new RequestHeadersPlugin(),
@@ -109,6 +157,7 @@ export function createApp(deps: AppDeps): Hono<ClientEnv> {
   app.use("/rpc/*", knownAddressOnly);
 
   app.route("/api/auth", authRoutes(auth));
+  app.route("/api", documentsRoutes(documents, createRouteGuard(accounts)));
 
   app.use("/rpc/*", async (c, next) => {
     const { matched, response } = await rpcHandler.handle(c.req.raw, { prefix: "/rpc", context: {} });
@@ -127,7 +176,30 @@ export function createApp(deps: AppDeps): Hono<ClientEnv> {
     return c.json({ error: "INTERNAL_SERVER_ERROR" }, 500);
   });
 
-  return app;
+  let cleanUpTimer: ReturnType<typeof setInterval> | undefined;
+  const cleanUp = async (now?: number) => {
+    const removed = await removeStaleUploads(documents, now);
+    if (removed > 0) deps.logger.info("removed uploads no document claimed within a day", { removed });
+    return removed;
+  };
+
+  const background: Background = {
+    start() {
+      worker.start();
+      const run = () =>
+        cleanUp().catch((error) => deps.logger.error("cleaning up uploads failed", { error: String(error) }));
+      void run();
+      cleanUpTimer = setInterval(run, CLEAN_UP_EVERY_MS);
+    },
+    async stop() {
+      clearInterval(cleanUpTimer);
+      await worker.stop();
+    },
+    runJobs: (now) => worker.runDue(now),
+    removeStaleUploads: cleanUp,
+  };
+
+  return { app, background };
 }
 
 function markCookiesSecure(headers: Headers): void {

@@ -6,7 +6,7 @@ vi.mock("./lib/api", () => import("./test/fake-api"));
 vi.mock("./lib/page", () => ({ loadPage: vi.fn() }));
 
 const { App } = await import("./app");
-const { addAccount, resetVault, signInAs, vault } = await import("./test/fake-api");
+const { addAccount, addPerson, resetVault, signInAs, vault } = await import("./test/fake-api");
 const { loadPage } = await import("./lib/page");
 
 const max = { name: "Max Mustermann", email: "max@example.com", password: "correct horse battery staple" };
@@ -54,7 +54,7 @@ describe("a fresh install", () => {
     expect(here()).toBe("/");
     expect(screen.getByText(max.name)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Settings" })).toBeTruthy();
-    expect(vault.accounts).toMatchObject([{ email: max.email, role: "admin" }]);
+    expect(vault.persons).toMatchObject([{ name: max.name, signIn: { email: max.email, role: "admin" } }]);
   });
 
   test("sends the sign-in page to setup", async () => {
@@ -77,7 +77,7 @@ describe("signing in", () => {
 
     type("Password", max.password);
     submit("Sign in");
-    await screen.findByRole("heading", { name: "Household members" });
+    await screen.findByRole("heading", { name: "People" });
     expect(here()).toBe("/settings");
   });
 
@@ -143,52 +143,79 @@ describe("a member who is not the admin", () => {
   });
 });
 
-describe("the admin's household settings", () => {
-  test("list everyone, the admin first", async () => {
+describe("the admin's People list", () => {
+  test("shows everyone, with who can sign in", async () => {
     householdWithAdminSignedIn();
+    addPerson("Car");
     visit("/settings");
-    const list = await screen.findByRole("list");
+
+    const list = await screen.findByRole("list", { name: "People" });
     const rows = within(list).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringContaining(max.name),
-      expect.stringContaining(erika.name),
+      expect.stringContaining("Cannot sign in"),
+      expect.stringContaining(erika.email),
+      expect.stringContaining(max.email),
     ]);
-    expect(rows[0]?.textContent).toContain("Admin");
+    expect(rows[2]?.textContent).toContain("Admin");
     expect(within(list).queryByRole("button", { name: `Remove ${max.name}` })).toBeNull();
   });
 
-  test("add a member, who can then sign in", async () => {
+  test("adds a person who can sign in", async () => {
     addAccount(max, "admin");
     signInAs(max.email);
     visit("/settings");
-    await screen.findByRole("heading", { name: "Add a member" });
+    await screen.findByRole("heading", { name: "Add a person" });
 
     type("Name", erika.name);
+    screen.getByRole("switch", { name: "Can sign in" }).click();
+    await screen.findByLabelText("Email");
     type("Email", erika.email);
     type("Password", erika.password);
-    submit("Add member");
+    submit("Add person");
 
     expect((await screen.findByRole("status")).textContent).toBe("Erika Mustermann can now sign in.");
-    await within(screen.getByRole("list")).findByText(erika.email);
-    expect(vault.accounts).toMatchObject([{ email: max.email }, { email: erika.email, role: "member" }]);
+    await within(screen.getByRole("list", { name: "People" })).findByText(erika.email);
+    expect(vault.persons).toMatchObject([
+      { name: max.name },
+      { name: erika.name, signIn: { email: erika.email, role: "member" } },
+    ]);
   });
 
-  test("refuse an email that already has an account, on the email field", async () => {
+  test("marks an email that already signs in on the email field", async () => {
     householdWithAdminSignedIn();
     visit("/settings");
-    await screen.findByRole("heading", { name: "Add a member" });
+    await screen.findByRole("heading", { name: "Add a person" });
 
     type("Name", "Erika Again");
+    screen.getByRole("switch", { name: "Can sign in" }).click();
+    await screen.findByLabelText("Email");
     type("Email", erika.email);
     type("Password", "another long passphrase");
-    submit("Add member");
+    submit("Add person");
 
     await screen.findByText("An account with this email already exists.");
     expect(screen.getByLabelText("Email").getAttribute("aria-invalid")).toBe("true");
-    expect(vault.accounts).toHaveLength(2);
+    expect(vault.persons).toHaveLength(2);
   });
 
-  test("set a new password for a member", async () => {
+  test("lets a person sign in later", async () => {
+    householdWithAdminSignedIn();
+    const leo = addPerson("Leo Mustermann");
+    visit("/settings");
+    (await screen.findByRole("button", { name: "Let Leo Mustermann sign in" })).click();
+    const form = await screen.findByRole("form", { name: "Let Leo Mustermann sign in" });
+
+    type("Email", "leo@example.com");
+    type("Password", "leos long passphrase");
+    within(form).getByRole("button", { name: "Allow sign-in" }).click();
+
+    expect((await screen.findByRole("status")).textContent).toBe("Leo Mustermann can now sign in.");
+    expect(vault.persons.find((person) => person.id === leo.id)?.signIn).toMatchObject({
+      email: "leo@example.com",
+    });
+  });
+
+  test("sets a new password for someone", async () => {
     const { member } = householdWithAdminSignedIn();
     visit("/settings");
     (await screen.findByRole("button", { name: `Set a new password for ${erika.name}` })).click();
@@ -197,12 +224,12 @@ describe("the admin's household settings", () => {
     submit("Save password");
 
     expect((await screen.findByRole("status")).textContent).toBe(`Password changed for ${erika.name}.`);
-    expect(vault.accounts.find((account) => account.id === member.id)?.password).toBe(
+    expect(vault.persons.find((person) => person.id === member.id)?.signIn?.password).toBe(
       "a brand new passphrase",
     );
   });
 
-  test("remove a member after asking", async () => {
+  test("removes a person after asking", async () => {
     householdWithAdminSignedIn();
     visit("/settings");
     (await screen.findByRole("button", { name: `Remove ${erika.name}` })).click();
@@ -210,7 +237,7 @@ describe("the admin's household settings", () => {
     within(dialog).getByRole("button", { name: "Remove" }).click();
 
     await vi.waitFor(() => expect(screen.queryByText(erika.email)).toBeNull());
-    expect(vault.accounts).toHaveLength(1);
+    expect(vault.persons).toHaveLength(1);
   });
 });
 

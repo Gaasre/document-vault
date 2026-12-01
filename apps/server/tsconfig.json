@@ -5,5 +5,5 @@
     "types": ["bun"]
   },
   "include": ["src", "drizzle.config.ts"],
-  "references": [{ "path": "../../packages/contract" }]
+  "references": [{ "path": "../../packages/contract" }, { "path": "../../packages/fixtures" }]
 }

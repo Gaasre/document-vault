@@ -4,14 +4,21 @@
  * so nothing here pulls server code into the browser bundle.
  */
 import type { ContractRouterClient } from "@orpc/contract";
-import { me, members, setup } from "./accounts";
+import { me, setup } from "./accounts";
+import { types } from "./doc-types";
+import { documents, tags } from "./documents";
+import { people, persons } from "./persons";
 import { system } from "./system";
 
 export const contract = {
   system,
   setup,
   me,
-  members,
+  persons,
+  people,
+  types,
+  tags,
+  documents,
 };
 
 export type Contract = typeof contract;
@@ -32,5 +39,34 @@ export {
   PasswordSchema,
   type Role,
   RoleSchema,
+  type SignInDetails,
+  SignInDetailsSchema,
 } from "./accounts";
+export { type DocType, DocTypeNameSchema, DocTypeSchema } from "./doc-types";
+export {
+  type Document,
+  DocumentDateSchema,
+  type DocumentFile,
+  DocumentFileSchema,
+  DocumentPageSchema,
+  DocumentSchema,
+  type DocumentSummary,
+  DocumentSummarySchema,
+  DocumentTitleSchema,
+  fileUrls,
+  MAX_FILES_PER_DOCUMENT,
+  MAX_TAGS_PER_DOCUMENT,
+  type NewDocument,
+  NewDocumentSchema,
+  type PreviewStatus,
+  PreviewStatusSchema,
+  TagSchema,
+  TagsSchema,
+  type UploadError,
+  UploadErrorSchema,
+  type UploadedFile,
+  UploadedFileSchema,
+} from "./documents";
+export { type Person, type PersonDetails, PersonDetailsSchema, PersonSchema } from "./persons";
 export { type SystemInfo, SystemInfoSchema } from "./system";
+export { foldName } from "./text";

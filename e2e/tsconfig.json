@@ -4,5 +4,10 @@
     "outDir": "../node_modules/.cache/tsc/e2e",
     "types": ["node"]
   },
-  "include": ["tests", "playwright.config.ts"]
+  "include": ["tests", "playwright.config.ts"],
+  "references": [
+    {
+      "path": "../packages/fixtures"
+    }
+  ]
 }

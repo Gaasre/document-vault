@@ -2,9 +2,11 @@ import { createRouter } from "@solidjs/router";
 import { lazy } from "solid-js";
 import { SetupPage } from "./features/auth/setup-page";
 import { SignInPage } from "./features/auth/sign-in-page";
+import { DocumentPage } from "./features/document/document-page";
 import { LibraryPage } from "./features/library/library-page";
 import { SettingsPage } from "./features/settings/settings-page";
 import { AppShell, NotFoundPage } from "./features/shell/app-shell";
+import { UploadPage } from "./features/upload/upload-page";
 
 /** Routes that exist only in development, such as the component catalog. */
 const devRoutes = import.meta.env.DEV
@@ -28,6 +30,8 @@ export const Router = createRouter({
       component: AppShell,
       children: [
         { path: "/", component: LibraryPage },
+        { path: "/new", component: UploadPage },
+        { path: "/documents/:id", component: DocumentPage },
         { path: "/settings", component: SettingsPage },
         { path: "*404", component: NotFoundPage },
       ],

@@ -42,10 +42,11 @@ export function transition(update: () => unknown, kind?: "page" | "document"): P
 
 /**
  * Changes what the library shows, such as another person, and lets the cards
- * glide to their new places. The transition waits until the cards in `watched`
- * have changed, or half a second at most.
+ * on screen glide to their new places. The transition waits until the cards in
+ * `watched` have changed, or half a second at most.
  */
 export function rearrange(update: () => void, watched: Element | undefined): Promise<void> {
+  markCardsOnScreen(watched);
   return transition(
     () =>
       new Promise<void>((resolve) => {
@@ -53,7 +54,10 @@ export function rearrange(update: () => void, watched: Element | undefined): Pro
           observer.disconnect();
           clearTimeout(timer);
           // One task more, so the rest of the same change lands before the picture is taken.
-          setTimeout(resolve);
+          setTimeout(() => {
+            markCardsOnScreen(watched, { keep: true });
+            resolve();
+          });
         };
         const observer = new MutationObserver(done);
         const timer = setTimeout(done, 500);
@@ -61,6 +65,21 @@ export function rearrange(update: () => void, watched: Element | undefined): Pro
         update();
       }),
   );
+}
+
+/**
+ * Marks the cards on screen with `data-glides`, which gives them their names
+ * for the transition. The browser takes a picture of every named card, even
+ * far below the screen, and the page stays frozen while it does: with every
+ * card named, a long library froze for a moment at each change. `keep` keeps
+ * the cards marked before, so a card leaving the screen glides out of it.
+ */
+function markCardsOnScreen(watched: Element | undefined, options: { keep?: boolean } = {}): void {
+  for (const card of watched?.querySelectorAll<HTMLElement>("[data-card]") ?? []) {
+    const { top, bottom } = card.getBoundingClientRect();
+    if (bottom > 0 && top < innerHeight) card.dataset.glides = "";
+    else if (!options.keep) delete card.dataset.glides;
+  }
 }
 
 /** Waits until a change the router started has landed on screen, or a few seconds at most. */

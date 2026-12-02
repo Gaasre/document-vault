@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" width="72" height="72" alt="The Document Vault icon, a round vault door">
+
 # Document Vault
 
 A small, self-hosted vault for a household's documents. Upload an ID scan, a payslip or a contract once, say who it belongs to, and find it again in seconds with one search box that also reads the text inside scans.

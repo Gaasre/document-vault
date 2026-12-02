@@ -1,0 +1,60 @@
+/*
+ * The screen in index.html shown while the app loads: the vault door with its
+ * wheel turning one spoke at a time. It fades in only when loading takes a
+ * moment, and hides as soon as a page puts its <main> on screen. With reduced
+ * motion (motion.css) the door stands still.
+ */
+@layer app {
+  .boot {
+    --gap: var(--color-bg);
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--color-text);
+    pointer-events: none;
+    animation: boot-appear var(--motion-base) var(--ease-out) var(--motion-slow) both;
+  }
+
+  body:has(main) .boot {
+    display: none;
+  }
+
+  /* Browsers without :has() skip it rather than keep it over the page. */
+  @supports not selector(:has(*)) {
+    .boot {
+      display: none;
+    }
+  }
+
+  .boot-groove {
+    fill: none;
+    stroke: var(--gap);
+    stroke-width: 0.75px;
+  }
+
+  /* Five spokes look the same after a fifth of a turn, so the loop has no seam. */
+  .boot-wheel {
+    fill: var(--gap);
+    transform-box: view-box;
+    transform-origin: 14px 13px;
+    animation: boot-turn var(--motion-wait) var(--ease-in-out) infinite;
+  }
+
+  .boot-hub {
+    fill: currentColor;
+  }
+
+  @keyframes boot-appear {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes boot-turn {
+    60%,
+    100% {
+      transform: rotate(72deg);
+    }
+  }
+}

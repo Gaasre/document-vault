@@ -17,7 +17,7 @@ If something slips through anyway, follow "If something sensitive was committed"
 
 ## Setup
 
-You need [Bun](https://bun.sh) 1.4 or later, [gitleaks](https://github.com/gitleaks/gitleaks#installing) for the pre-commit hook, and Node.js 22.12 or later for Playwright.
+You need [Bun](https://bun.sh) 1.4 or later, [gitleaks](https://github.com/gitleaks/gitleaks#installing) for the pre-commit hook, and Node.js 22.12 or later plus Docker (or Podman) for the end-to-end tests.
 
 ```sh
 bun install          # installs dependencies and enables the git hooks
@@ -29,13 +29,13 @@ In development, the component catalog lives at http://localhost:5173/_ui.
 
 ## Checks
 
-| Command             | What it does                                                                                      |
-| ------------------- | ------------------------------------------------------------------------------------------------- |
-| `bun run lint`      | Biome lint and format check (`bun run format` fixes)                                              |
-| `bun run typecheck` | `tsc --build` over every project                                                                  |
-| `bun run test`      | `bun test` for server, contract, fixtures and scripts; Vitest for web and ui                      |
-| `bun run e2e`       | Builds and starts the vault, then runs Playwright (`bunx playwright install chromium` once first) |
-| `bun run verify`    | Lint, types, tests and the file check, as CI runs them                                            |
+| Command             | What it does                                                                                                                |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `bun run lint`      | Biome lint and format check (`bun run format` fixes)                                                                        |
+| `bun run typecheck` | `tsc --build` over every project                                                                                            |
+| `bun run test`      | `bun test` for server, contract, fixtures and scripts; Vitest for web and ui                                                |
+| `bun run e2e`       | Builds the Docker image, starts a fresh vault from it, then runs Playwright (`bunx playwright install chromium` once first) |
+| `bun run verify`    | Lint, types, tests and the file check, as CI runs them                                                                      |
 
 ## How the code is organized
 

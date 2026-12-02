@@ -18,10 +18,14 @@ describe("ensureWritableDataDir", () => {
     expect((await stat(dataDir)).isDirectory()).toBe(true);
   });
 
-  test.skipIf(process.getuid?.() === 0)("explains a folder it cannot write to", async () => {
-    const dataDir = await mkdtemp(join(tmpdir(), "vault-data-"));
-    created.push(dataDir);
-    await chmod(dataDir, 0o500);
-    await expect(ensureWritableDataDir(dataDir)).rejects.toThrow(/not writable/);
-  });
+  // Root can write anywhere, and Windows ignores a folder's Unix permissions.
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "explains a folder it cannot write to",
+    async () => {
+      const dataDir = await mkdtemp(join(tmpdir(), "vault-data-"));
+      created.push(dataDir);
+      await chmod(dataDir, 0o500);
+      await expect(ensureWritableDataDir(dataDir)).rejects.toThrow(/not writable/);
+    },
+  );
 });

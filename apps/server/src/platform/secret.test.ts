@@ -15,12 +15,16 @@ describe("loadOrCreateSecret", () => {
     await rm(dataDir, { recursive: true, force: true });
   });
 
-  test("generates a secret on first start, readable by its owner only", async () => {
-    const secret = await loadOrCreateSecret(dataDir);
+  // Windows has no Unix file permissions to check.
+  test.skipIf(process.platform === "win32")(
+    "generates a secret on first start, readable by its owner only",
+    async () => {
+      const secret = await loadOrCreateSecret(dataDir);
 
-    expect(secret.length).toBeGreaterThanOrEqual(32);
-    expect((await stat(join(dataDir, "secret.key"))).mode & 0o777).toBe(0o600);
-  });
+      expect(secret.length).toBeGreaterThanOrEqual(32);
+      expect((await stat(join(dataDir, "secret.key"))).mode & 0o777).toBe(0o600);
+    },
+  );
 
   test("returns the same secret on every later start", async () => {
     const first = await loadOrCreateSecret(dataDir);

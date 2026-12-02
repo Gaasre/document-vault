@@ -42,29 +42,18 @@ export function transition(update: () => unknown, kind?: "page" | "document"): P
 
 /**
  * Changes what the library shows, such as another person, and lets the cards
- * on screen glide to their new places. The transition waits until the cards in
- * `watched` have changed, or half a second at most.
+ * on screen glide to their new places. The transition waits until the library
+ * has the new answer on the page, or half a second at most. It once waited for
+ * the cards to change instead, and when they did not (a person who has every
+ * document, and Everyone), it waited the whole half second with the page frozen.
  */
 export function rearrange(update: () => void, watched: Element | undefined): Promise<void> {
   markCardsOnScreen(watched);
-  return transition(
-    () =>
-      new Promise<void>((resolve) => {
-        const done = () => {
-          observer.disconnect();
-          clearTimeout(timer);
-          // One task more, so the rest of the same change lands before the picture is taken.
-          setTimeout(() => {
-            markCardsOnScreen(watched, { keep: true });
-            resolve();
-          });
-        };
-        const observer = new MutationObserver(done);
-        const timer = setTimeout(done, 500);
-        if (watched) observer.observe(watched, { childList: true, subtree: true, characterData: true });
-        update();
-      }),
-  );
+  return transition(async () => {
+    update();
+    await settled(500);
+    markCardsOnScreen(watched, { keep: true });
+  });
 }
 
 /**
@@ -82,10 +71,10 @@ function markCardsOnScreen(watched: Element | undefined, options: { keep?: boole
   }
 }
 
-/** Waits until a change the router started has landed on screen, or a few seconds at most. */
-function settled(): Promise<void> {
+/** Waits until a change the router started has landed on screen, or `atMostMs` at most. */
+function settled(atMostMs = 3000): Promise<void> {
   return new Promise((resolve) => {
-    const fallback = setTimeout(resolve, 3000);
+    const fallback = setTimeout(resolve, atMostMs);
     try {
       onSettled(() => {
         clearTimeout(fallback);

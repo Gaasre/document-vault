@@ -38,6 +38,12 @@
     transform: translateY(16px) scale(0.95);
   }
 
+  @media (min-width: 721px) {
+    .dialog[data-wide] {
+      width: min(600px, calc(100% - 40px));
+    }
+  }
+
   .form {
     display: grid;
   }

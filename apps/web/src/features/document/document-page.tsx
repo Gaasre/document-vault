@@ -8,6 +8,7 @@ import {
   DateValue,
   DetailList,
   DetailRow,
+  Dialog,
   DownloadIcon,
   Hero,
   Menu,
@@ -32,6 +33,7 @@ import { fileExtension, formatCalendarDay, formatDay, formatFileSize } from "../
 import { useLibrarySearch } from "../../lib/library-search";
 import { refreshWhile } from "../../lib/poll";
 import { useGo } from "../../lib/view-transition";
+import { copyToClipboard } from "./clipboard";
 import { createSavedDocument, type SavedDocument } from "./document.data";
 import { DocumentFiles } from "./document-files";
 import styles from "./document-page.module.css";
@@ -68,7 +70,10 @@ function DocumentView(props: { id: string }) {
   const data = createSavedDocument(() => props.id);
   const choices = createChoices();
   const document = data.document;
-  refreshWhile(() => document().files.some((file) => file.preview === "pending"), data.saved);
+  refreshWhile(
+    () => document().files.some((file) => file.preview === "pending" || file.text === "pending"),
+    data.saved,
+  );
 
   const [problem, setProblem] = createSignal<string>();
   /** Runs a change, and says why when the vault refuses it. */
@@ -295,23 +300,27 @@ function MoreMenu(props: { data: SavedDocument }) {
   const go = useGo();
   const library = useLibrarySearch();
   const [deleting, setDeleting] = createSignal(false);
+  const [showingText, setShowingText] = createSignal(false);
+  const [text, setText] = createSignal("");
   const document = () => props.data.document();
+  const textStatuses = () => document().files.map((file) => file.text);
 
   async function copyLink() {
     try {
-      await navigator.clipboard.writeText(location.href);
+      await copyToClipboard(location.href);
       showToast("Link copied");
     } catch {
       showToast("Could not copy the link");
     }
   }
 
-  async function copyText() {
+  /** Loads the text first, so the menu item waits and the panel opens with it. */
+  async function showText() {
     try {
-      await copy(props.data.text());
-      showToast("Text copied");
+      setText(await props.data.text());
+      setShowingText(true);
     } catch (error) {
-      showToast(error instanceof NoText ? "No text was found in its files" : "Could not copy the text");
+      showToast(errorMessage(error));
     }
   }
 
@@ -323,14 +332,20 @@ function MoreMenu(props: { data: SavedDocument }) {
           {document().addedBy ? ` by ${document().addedBy}` : ""}
         </MenuNote>
         <MenuItem onSelect={copyLink}>Copy link</MenuItem>
-        <Show when={document().files.some((file) => file.text === "ready")}>
-          <MenuItem onSelect={copyText}>Copy the text inside</MenuItem>
+        <Show when={textStatuses().some((status) => status === "ready" || status === "failed")}>
+          <MenuItem onSelect={showText}>Show the text inside</MenuItem>
         </Show>
         <MenuSeparator />
         <MenuItem destructive onSelect={() => setDeleting(true)}>
           Delete document…
         </MenuItem>
       </Menu>
+      <TextDialog
+        open={showingText()}
+        onOpenChange={setShowingText}
+        text={text()}
+        unread={textStatuses().filter((status) => status === "failed").length}
+      />
       <ConfirmDialog
         open={deleting()}
         onOpenChange={setDeleting}
@@ -349,24 +364,49 @@ function MoreMenu(props: { data: SavedDocument }) {
   );
 }
 
-class NoText extends Error {}
-
 /**
- * Puts text that is still being fetched on the clipboard. Safari only allows
- * it during the press itself, so the text goes in as a promise where browsers
- * take one.
+ * The text the vault read from a document's files, which is what search looks
+ * through, to check it and copy it.
  */
-async function copy(text: Promise<string>): Promise<void> {
-  const blob = text.then((value) => {
-    if (!value.trim()) throw new NoText();
-    return new Blob([value], { type: "text/plain" });
-  });
-  if (typeof ClipboardItem === "undefined") {
-    await navigator.clipboard.writeText(await (await blob).text());
-    return;
+function TextDialog(props: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  text: string;
+  /** How many of its files could not be read. */
+  unread: number;
+}) {
+  async function copyText() {
+    if (!props.text.trim()) return showToast("There is no text to copy");
+    try {
+      await copyToClipboard(props.text);
+      showToast("Text copied");
+    } catch {
+      showToast("Could not copy the text");
+    }
   }
-  // The write fails on its own when the text does; this keeps that reason.
-  await Promise.all([navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]), blob]);
+
+  return (
+    <Dialog
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      wide
+      title="Text inside"
+      description={
+        props.unread > 0
+          ? `Search looks through this text. ${props.unread === 1 ? "One file" : `${props.unread} files`} could not be read.`
+          : "Search looks through this text, read from its files."
+      }
+      cancelLabel="Close"
+      submitLabel="Copy"
+      onSubmit={copyText}
+    >
+      <Show when={props.text.trim()} fallback={<p class={styles.noText}>No text was found in its files.</p>}>
+        <div class={styles.readText} dir="auto">
+          {props.text}
+        </div>
+      </Show>
+    </Dialog>
+  );
 }
 
 /** Lets a change's refusal show in a dialog, in the words people read elsewhere. */

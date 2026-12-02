@@ -38,6 +38,10 @@ export interface DialogProps {
   onSubmit: (form: HTMLFormElement) => void;
   /** Leaves out Cancel, for a dialog that only tells something and has one answer, such as "OK". */
   notice?: boolean;
+  /** The button that closes without doing anything. Defaults to "Cancel". */
+  cancelLabel?: string;
+  /** Room for a long text to read, such as what was read from a document. */
+  wide?: boolean;
 }
 
 /**
@@ -49,7 +53,11 @@ export function Dialog(props: DialogProps) {
   return (
     <DialogRoot open={props.open} onOpenChange={(open) => props.onOpenChange(open)}>
       <DialogBackdrop class={styles.backdrop} />
-      <DialogContent class={styles.dialog} initialFocus="input, button[type=submit]">
+      <DialogContent
+        class={styles.dialog}
+        data-wide={props.wide ? "" : undefined}
+        initialFocus="input, button[type=submit]"
+      >
         <form
           class={styles.form}
           novalidate
@@ -68,7 +76,7 @@ export function Dialog(props: DialogProps) {
           <div class={styles.actions}>
             <Show when={!props.notice}>
               <DialogClose class={buttonStyles.button} data-variant="ghost" data-size="md">
-                Cancel
+                {props.cancelLabel ?? "Cancel"}
               </DialogClose>
             </Show>
             <ButtonBehavior

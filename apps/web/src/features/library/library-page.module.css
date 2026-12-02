@@ -20,6 +20,11 @@
     margin-top: 1.875rem;
   }
 
+  /* Only the cards on screen glide when the library changes; rearrange() marks them. */
+  .card[data-glides] {
+    view-transition-name: var(--card-name, none);
+  }
+
   /* While a screen opens or closes, the cards are part of the page behind it. */
   :global(:root[data-view-transition]) .card {
     view-transition-name: none;
@@ -34,7 +39,6 @@
     box-shadow: var(--shadow-raised);
     color: #fff;
     text-decoration: none;
-    view-transition-name: var(--card-name, none);
     view-transition-class: card;
     transition:
       transform var(--motion-slow) var(--ease-spring),

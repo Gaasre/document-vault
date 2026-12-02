@@ -62,6 +62,47 @@ describe("migrateDatabase", () => {
     expect(backup.$client.query("SELECT * FROM note").all()).toEqual([{ text: "kept" }]);
   });
 
+  test("keeps every document, with its person, files and tags, when documents get several persons", async () => {
+    // The vault as v0.1.0 left it: migrated up to 0002, with one document.
+    const journalPath = join(migrationsFolder, "meta", "_journal.json");
+    const journal = await Bun.file(journalPath).json();
+    await writeFile(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, 3) }));
+    const db = openDatabase(join(dir, "vault.db"));
+    migrateDatabase(db, { migrationsFolder });
+    db.$client.run(`
+      INSERT INTO person (id, name, name_key, created_at) VALUES ('p1', 'Flat', 'flat', 0);
+      INSERT INTO document (id, title, person_id, type_id, added_by, created_at, updated_at)
+        SELECT 'd1', 'Rental contract', 'p1', id, 'p1', 0, 0 FROM doc_type WHERE name = 'Contract';
+      INSERT INTO file (id, document_id, name, size, media_type, sha256, created_at)
+        VALUES ('f1', 'd1', 'lease.pdf', 1, 'application/pdf', 'x', 0);
+      INSERT INTO tag (id, name, name_key) VALUES ('t1', 'Flat', 'flat');
+      INSERT INTO document_tag (document_id, tag_id) VALUES ('d1', 't1');
+    `);
+
+    await writeFile(journalPath, JSON.stringify(journal));
+    migrateDatabase(db, { migrationsFolder, backupPath: join(dir, "vault.db.bak") });
+
+    const rows = (query: string) => db.$client.query(query).all();
+    expect(rows("SELECT document_id, person_id FROM document_person")).toEqual([
+      { document_id: "d1", person_id: "p1" },
+    ]);
+    expect(rows("SELECT id FROM document")).toEqual([{ id: "d1" }]);
+    expect(rows("SELECT id, document_id FROM file")).toEqual([{ id: "f1", document_id: "d1" }]);
+    expect(rows("SELECT document_id FROM document_tag")).toEqual([{ document_id: "d1" }]);
+  });
+
+  test("refuses an upgrade that would leave rows pointing at nothing", async () => {
+    const db = openDatabase(join(dir, "vault.db"));
+    migrateDatabase(db, { migrationsFolder });
+    await addMigration(
+      "0001_dangling",
+      "INSERT INTO document_tag (document_id, tag_id) VALUES ('gone', 'gone');",
+    );
+
+    expect(() => migrateDatabase(db, { migrationsFolder })).toThrow("pointing at rows that do not exist");
+    expect(db.$client.query("SELECT * FROM document_tag").all()).toEqual([]);
+  });
+
   test("leaves the database unchanged when an upgrade fails", async () => {
     const db = openDatabase(join(dir, "vault.db"));
     migrateDatabase(db, { migrationsFolder });

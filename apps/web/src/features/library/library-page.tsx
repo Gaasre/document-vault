@@ -48,9 +48,8 @@ export function LibraryPage(props: { children?: JSX.Element }) {
   let results: HTMLElement | undefined;
 
   const people = createMemo((): HeadingPerson[] => {
-    const persons = search.facets().persons;
-    const everyone = persons.reduce((sum, person) => sum + person.count, 0);
-    return [{ id: null, name: "Everyone", count: everyone }, ...persons];
+    const facets = search.facets();
+    return [{ id: null, name: "Everyone", count: facets.total }, ...facets.persons];
   });
   // A vault with no documents yet shows its welcome instead of the heading.
   const empty = () => !search.narrowed() && people()[0]?.count === 0;
@@ -230,7 +229,7 @@ function transitionName(id: string): string {
 }
 
 function DocumentCard(props: { document: DocumentSummary; order: number }) {
-  const meta = () => `${props.document.person.name} · ${props.document.type.name}`;
+  const names = () => props.document.persons.map((person) => person.name).join(", ");
 
   return (
     <a
@@ -275,7 +274,10 @@ function DocumentCard(props: { document: DocumentSummary; order: number }) {
             when={props.document.snippet}
             fallback={
               <span class={styles.meta}>
-                <span dir="auto">{meta()}</span>
+                <span class={styles.about}>
+                  <span dir="auto">{names()}</span>
+                  <span dir="auto">{props.document.type.name}</span>
+                </span>
                 <Show when={props.document.date}>{(date) => <span>{formatCalendarDay(date())}</span>}</Show>
               </span>
             }

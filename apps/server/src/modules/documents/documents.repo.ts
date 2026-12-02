@@ -15,7 +15,7 @@ import {
 } from "drizzle-orm";
 import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import type { Db } from "../../platform/db";
-import { document, documentTag, file, fileText, tag } from "./documents.tables";
+import { document, documentPerson, documentTag, file, fileText, tag } from "./documents.tables";
 
 export type DocumentRow = typeof document.$inferSelect;
 export type FileRow = typeof file.$inferSelect;
@@ -36,9 +36,9 @@ export function allDocumentRows(db: Db): DocumentRow[] {
   return db.select().from(document).all();
 }
 
-/** The documents of one person or of one type. */
+/** The documents of one person, among others they may belong to, or of one type. */
 export function documentRowsWith(db: Db, by: { personId: string } | { typeId: string }): DocumentRow[] {
-  const where = "personId" in by ? eq(document.personId, by.personId) : eq(document.typeId, by.typeId);
+  const where = "personId" in by ? belongsTo(db, by.personId) : eq(document.typeId, by.typeId);
   return db.select().from(document).where(where).all();
 }
 
@@ -54,6 +54,39 @@ export function deleteDocumentRow(db: Db, id: string): void {
 
 export function countDocuments(db: Db): number {
   return db.select({ count: count() }).from(document).get()?.count ?? 0;
+}
+
+// ---- Persons ---------------------------------------------------------------
+
+/** Makes these persons, and only them, the ones the document belongs to. */
+export function setDocumentPersons(db: Db, documentId: string, personIds: readonly string[]): void {
+  db.delete(documentPerson).where(eq(documentPerson.documentId, documentId)).run();
+  db.insert(documentPerson)
+    .values(personIds.map((personId) => ({ documentId, personId })))
+    .run();
+}
+
+export function personsOfDocuments(
+  db: Db,
+  documentIds: readonly string[],
+): { documentId: string; personId: string }[] {
+  if (documentIds.length === 0) return [];
+  return db
+    .select()
+    .from(documentPerson)
+    .where(inArray(documentPerson.documentId, [...documentIds]))
+    .all();
+}
+
+/** The condition that a document belongs to this person, alone or with others. */
+function belongsTo(db: Db, personId: string): SQL {
+  return inArray(
+    document.id,
+    db
+      .select({ id: documentPerson.documentId })
+      .from(documentPerson)
+      .where(eq(documentPerson.personId, personId)),
+  );
 }
 
 // ---- Library ---------------------------------------------------------------
@@ -94,7 +127,7 @@ type FilterKind = "person" | "type" | "tag" | "year";
 function filterConditions(db: Db, filter: LibraryFilter, except?: FilterKind): (SQL | undefined)[] {
   const on = (kind: FilterKind, value: unknown) => value !== undefined && kind !== except;
   return [
-    on("person", filter.personId) ? eq(document.personId, filter.personId ?? "") : undefined,
+    on("person", filter.personId) ? belongsTo(db, filter.personId ?? "") : undefined,
     on("type", filter.typeId) ? eq(document.typeId, filter.typeId ?? "") : undefined,
     on("year", filter.year) ? like(document.date, `${filter.year}-%`) : undefined,
     on("tag", filter.tagKey)
@@ -140,7 +173,10 @@ export function findDocumentRows(
     .all();
 }
 
-/** How many documents each person, type, tag and year would leave, the other filters applied. */
+/**
+ * How many documents each person, type, tag and year would leave, the other
+ * filters applied, and how many there are whoever they belong to.
+ */
 export function countDocumentsBy(db: Db, filter: LibraryFilter) {
   const passing = (except: FilterKind) =>
     and(
@@ -160,17 +196,24 @@ export function countDocumentsBy(db: Db, filter: LibraryFilter) {
       .groupBy(key)
       .all() as { key: string; count: number }[];
 
+  const passingIds = (except: FilterKind) =>
+    db.select({ id: document.id }).from(document).where(passing(except));
+
   return {
-    persons: countBy("person", sql`${document.personId}`),
+    total: db.select({ count: count() }).from(document).where(passing("person")).get()?.count ?? 0,
+    persons: db
+      .select({ key: documentPerson.personId, count: count() })
+      .from(documentPerson)
+      .where(inArray(documentPerson.documentId, passingIds("person")))
+      .groupBy(documentPerson.personId)
+      .all(),
     types: countBy("type", sql`${document.typeId}`),
     years: countBy("year", sql`substr(${document.date}, 1, 4)`),
     tags: db
       .select({ key: tag.name, count: count() })
       .from(documentTag)
       .innerJoin(tag, eq(tag.id, documentTag.tagId))
-      .where(
-        inArray(documentTag.documentId, db.select({ id: document.id }).from(document).where(passing("tag"))),
-      )
+      .where(inArray(documentTag.documentId, passingIds("tag")))
       .groupBy(tag.id)
       .all(),
   };

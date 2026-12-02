@@ -74,7 +74,7 @@ describe("uploading a file", () => {
     await expect(
       client.documents.create({
         title: "Too late",
-        personId: library.person.id,
+        personIds: [library.person.id],
         typeId: kept.type.id,
         fileIds: [forgotten.id],
       }),

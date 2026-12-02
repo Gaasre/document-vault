@@ -87,6 +87,11 @@
     font-weight: var(--weight-bold);
   }
 
+  /* The one option that must stay checked. */
+  .item[data-disabled] {
+    cursor: default;
+  }
+
   .text {
     flex: 1;
     min-width: 0;

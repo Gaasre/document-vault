@@ -26,7 +26,7 @@ describe("saving a document", () => {
       id: expect.any(String),
       title: "Identity card",
       date: "2031-05-31",
-      person: library.person,
+      persons: [library.person],
       type: idType,
       tags: ["ID card", "travel"],
       createdAt: expect.any(Date),
@@ -53,7 +53,9 @@ describe("saving a document", () => {
     const vault = createTestApp();
     const library = await setUpLibrary(vault);
 
-    await expect(library.addDocument(undefined, { personId: "no-such-person" })).rejects.toMatchObject({
+    await expect(
+      library.addDocument(undefined, { personIds: [library.person.id, "no-such-person"] }),
+    ).rejects.toMatchObject({
       code: "NOT_FOUND",
       defined: true,
       message: "This person is no longer in the vault. Choose another one.",
@@ -73,7 +75,7 @@ describe("saving a document", () => {
     const upload = await vault.uploadFile(cookie, rentalContract, "mietvertrag.pdf");
     const details = {
       title: "Rental contract",
-      personId: library.person.id,
+      personIds: [library.person.id],
       typeId: typeNamed(library.types, "Contract").id,
       fileIds: [upload.id],
     };
@@ -94,7 +96,7 @@ describe("saving a document", () => {
     await expect(
       library.admin.client.documents.create({
         title: "Rental contract",
-        personId: library.person.id,
+        personIds: [library.person.id],
         typeId: "no-such-type",
         fileIds: [upload.id],
         tags: ["never saved"],
@@ -117,7 +119,7 @@ describe("the library", () => {
     const { items, nextCursor } = await library.admin.client.documents.list();
 
     expect(items.map((item) => item.title)).toEqual(["Identity card", "Rental contract"]);
-    expect(items[0]).toMatchObject({ cover: id.files[0], fileCount: 2, person: library.person });
+    expect(items[0]).toMatchObject({ cover: id.files[0], fileCount: 2, persons: [library.person] });
     expect(items[1]).toMatchObject({ id: contract.id, cover: contract.files[0], fileCount: 1 });
     expect(nextCursor).toBeNull();
   });

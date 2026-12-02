@@ -31,7 +31,7 @@ export async function setUpLibrary(vault: TestVault) {
     for (const file of files) uploads.push(await vault.uploadFile(session.cookie, file.bytes, file.name));
     return session.client.documents.create({
       title: "Rental contract",
-      personId: person.id,
+      personIds: [person.id],
       typeId: typeNamed(types, "Contract").id,
       fileIds: uploads.map((upload) => upload.id),
       ...details,

@@ -23,7 +23,7 @@ A document is one real-world paper made of one or more ordered files.
 | Field  | Required     | Notes                                                                                                    |
 | ------ | ------------ | -------------------------------------------------------------------------------------------------------- |
 | Title  | Yes          | Prefilled from the first file's name                                                                     |
-| Person | Yes          | Exactly one; used to filter                                                                              |
+| Person | Yes          | One or more, such as both parents on a lease; used to filter                                             |
 | Type   | Yes          | From an editable list that starts with Invoice, Contract, ID, Payslip, Tax, Medical, Insurance and Other |
 | Date   | No           | The document's own date, not the upload date                                                             |
 | Tags   | No           | Any number of free words                                                                                 |

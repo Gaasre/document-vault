@@ -4,9 +4,10 @@ import { docType } from "../doc-types/doc-types.tables";
 import { person } from "../persons/persons.tables";
 
 /**
- * Documents, their files and their tags. The foreign keys reach into the
- * persons and types modules' tables so the database itself keeps them
- * consistent; the code still goes through those modules' services.
+ * Documents, the persons they belong to, their files and their tags. The
+ * foreign keys reach into the persons and types modules' tables so the
+ * database itself keeps them consistent; the code still goes through those
+ * modules' services.
  */
 
 const time = (name: string) => integer(name, { mode: "timestamp_ms" });
@@ -19,10 +20,7 @@ export const document = sqliteTable(
   {
     id: text("id").primaryKey(),
     title: text("title").notNull(),
-    /** A person or a type in use cannot be deleted. */
-    personId: text("person_id")
-      .notNull()
-      .references(() => person.id, { onDelete: "restrict" }),
+    /** A type in use cannot be deleted. */
     typeId: text("type_id")
       .notNull()
       .references(() => docType.id, { onDelete: "restrict" }),
@@ -33,7 +31,27 @@ export const document = sqliteTable(
     createdAt: time("created_at").notNull(),
     updatedAt: time("updated_at").notNull(),
   },
-  (table) => [index("document_person_idx").on(table.personId), index("document_type_idx").on(table.typeId)],
+  (table) => [index("document_type_idx").on(table.typeId)],
+);
+
+/**
+ * Who a document belongs to: one person or several, such as both parents on
+ * a rental contract. A person who still has documents cannot be deleted.
+ */
+export const documentPerson = sqliteTable(
+  "document_person",
+  {
+    documentId: text("document_id")
+      .notNull()
+      .references(() => document.id, { onDelete: "cascade" }),
+    personId: text("person_id")
+      .notNull()
+      .references(() => person.id, { onDelete: "restrict" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.documentId, table.personId] }),
+    index("document_person_person_idx").on(table.personId),
+  ],
 );
 
 /** A free word or two that groups documents across types. */

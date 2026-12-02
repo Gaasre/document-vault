@@ -113,7 +113,7 @@ export function DetailRow(props: DetailRowProps) {
   );
 }
 
-/** A value that is only read here, such as the person a saved document belongs to. */
+/** A value that is only read here. */
 export function DetailText(props: { children: JSX.Element; unset?: boolean }) {
   return (
     <span class={styles.text} data-unset={props.unset ? "" : undefined} dir="auto">
@@ -126,11 +126,12 @@ export interface OptionRowProps {
   /** Names the row for screen readers, such as "Person". */
   label: string;
   options: readonly { value: string; label: string }[];
-  value: string | null;
-  onChange: (value: string) => void;
+  /** The chosen options' values. */
+  value: readonly string[];
+  onChange: (value: string[]) => void;
   /**
    * Adds an option typed in place, behind a small plus named `addLabel`. It
-   * resolves with the new option's value, which is then chosen.
+   * resolves with the new option's value, which is then chosen too.
    */
   onAdd?: (name: string) => Promise<string>;
   /** Names the plus, such as "New person". */
@@ -138,22 +139,27 @@ export interface OptionRowProps {
 }
 
 /**
- * Every option in one row, so a single press picks. The chosen one turns to
- * ink and the others fade. A small plus at the end adds one in place.
+ * Every option in one row, so a single press picks one, and another press
+ * drops it again; several can be chosen. The chosen ones turn to ink and the
+ * others fade. A small plus at the end adds one in place.
  */
 export function OptionRow(props: OptionRowProps) {
   const [adding, setAdding] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
+  const chosen = (value: string) => props.value.includes(value);
+  const toggle = (value: string) =>
+    props.onChange(chosen(value) ? props.value.filter((other) => other !== value) : [...props.value, value]);
 
   async function commit(input: HTMLInputElement) {
     const name = input.value.trim();
-    if (!name || busy()) {
+    if (!name || busy() || !props.onAdd) {
       setAdding(false);
       return;
     }
     setBusy(true);
     try {
-      props.onChange(await (props.onAdd?.(name) ?? Promise.resolve("")));
+      const added = await props.onAdd(name);
+      if (!chosen(added)) props.onChange([...props.value, added]);
       setAdding(false);
     } catch {
       input.setAttribute("aria-invalid", "true");
@@ -164,14 +170,18 @@ export function OptionRow(props: OptionRowProps) {
   }
 
   return (
-    <fieldset class={styles.options} aria-label={props.label} data-chosen={props.value ? "" : undefined}>
+    <fieldset
+      class={styles.options}
+      aria-label={props.label}
+      data-chosen={props.value.length > 0 ? "" : undefined}
+    >
       <For each={props.options}>
         {(option) => (
           <button
             type="button"
             class={styles.option}
-            aria-pressed={option.value === props.value ? "true" : "false"}
-            onClick={() => props.onChange(option.value)}
+            aria-pressed={chosen(option.value) ? "true" : "false"}
+            onClick={() => toggle(option.value)}
             dir="auto"
           >
             {option.label}

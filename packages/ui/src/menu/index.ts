@@ -1,5 +1,7 @@
 export {
   Menu,
+  MenuChecks,
+  type MenuChecksProps,
   MenuChoices,
   type MenuChoicesProps,
   MenuHeading,

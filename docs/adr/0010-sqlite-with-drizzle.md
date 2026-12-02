@@ -15,4 +15,5 @@ Use SQLite through Bun's built-in `bun:sqlite`, with Drizzle ORM and drizzle-kit
 
 - One file, no second container, no native module to build.
 - A failed migration leaves the database unchanged and the container exits with a clear log line.
+- Migrations run with foreign keys off, checked before they commit, as SQLite asks for schema changes: drizzle-kit drops a column by rebuilding its table, and with foreign keys on, dropping that table would delete the rows pointing at it. The server runs them itself, recording them in drizzle's own table.
 - Backing up means copying the database and the originals folder.

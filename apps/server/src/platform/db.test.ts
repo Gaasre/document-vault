@@ -3,21 +3,31 @@ import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MIGRATIONS_FOLDER } from "../test/harness";
-import { migrateDatabase, openDatabase } from "./db";
+import { type Db, migrateDatabase, openDatabase } from "./db";
 
 describe("migrateDatabase", () => {
   let dir: string;
   let migrationsFolder: string;
+  let opened: Db[];
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), "vault-db-"));
     migrationsFolder = join(dir, "migrations");
+    opened = [];
     await cp(MIGRATIONS_FOLDER, migrationsFolder, { recursive: true });
   });
 
   afterEach(async () => {
+    for (const db of opened) db.$client.close();
     await rm(dir, { recursive: true, force: true });
   });
+
+  /** Opens a database in the test's folder, closed afterwards so Windows can delete the folder. */
+  function open(name: string) {
+    const db = openDatabase(join(dir, name));
+    opened.push(db);
+    return db;
+  }
 
   /** Adds a migration after the real ones, as the next release would. */
   async function addMigration(name: string, sql: string) {
@@ -30,7 +40,7 @@ describe("migrateDatabase", () => {
   }
 
   test("creates every table on a new database, with no backup to take", () => {
-    const db = openDatabase(join(dir, "vault.db"));
+    const db = open("vault.db");
 
     const result = migrateDatabase(db, { migrationsFolder, backupPath: join(dir, "vault.db.bak-1") });
 
@@ -40,7 +50,7 @@ describe("migrateDatabase", () => {
   });
 
   test("does nothing when the database is up to date", () => {
-    const db = openDatabase(join(dir, "vault.db"));
+    const db = open("vault.db");
     migrateDatabase(db, { migrationsFolder });
 
     expect(migrateDatabase(db, { migrationsFolder, backupPath: join(dir, "vault.db.bak-1") })).toEqual({
@@ -49,7 +59,7 @@ describe("migrateDatabase", () => {
   });
 
   test("copies the database before an upgrade, so it can be put back", async () => {
-    const db = openDatabase(join(dir, "vault.db"));
+    const db = open("vault.db");
     migrateDatabase(db, { migrationsFolder });
     db.$client.run("CREATE TABLE note (text TEXT)");
     db.$client.run("INSERT INTO note VALUES ('kept')");
@@ -58,7 +68,7 @@ describe("migrateDatabase", () => {
     const result = migrateDatabase(db, { migrationsFolder, backupPath: join(dir, "vault.db.bak-2") });
 
     expect(result).toEqual({ applied: 1, backupPath: join(dir, "vault.db.bak-2") });
-    const backup = openDatabase(join(dir, "vault.db.bak-2"));
+    const backup = open("vault.db.bak-2");
     expect(backup.$client.query("SELECT * FROM note").all()).toEqual([{ text: "kept" }]);
   });
 
@@ -67,7 +77,7 @@ describe("migrateDatabase", () => {
     const journalPath = join(migrationsFolder, "meta", "_journal.json");
     const journal = await Bun.file(journalPath).json();
     await writeFile(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, 3) }));
-    const db = openDatabase(join(dir, "vault.db"));
+    const db = open("vault.db");
     migrateDatabase(db, { migrationsFolder });
     db.$client.run(`
       INSERT INTO person (id, name, name_key, created_at) VALUES ('p1', 'Flat', 'flat', 0);
@@ -92,7 +102,7 @@ describe("migrateDatabase", () => {
   });
 
   test("refuses an upgrade that would leave rows pointing at nothing", async () => {
-    const db = openDatabase(join(dir, "vault.db"));
+    const db = open("vault.db");
     migrateDatabase(db, { migrationsFolder });
     await addMigration(
       "0001_dangling",
@@ -104,7 +114,7 @@ describe("migrateDatabase", () => {
   });
 
   test("leaves the database unchanged when an upgrade fails", async () => {
-    const db = openDatabase(join(dir, "vault.db"));
+    const db = open("vault.db");
     migrateDatabase(db, { migrationsFolder });
     await addMigration(
       "0001_broken",

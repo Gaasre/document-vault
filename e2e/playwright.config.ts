@@ -1,17 +1,15 @@
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { ADMIN_STATE } from "./tests/household";
 
 /**
- * Runs against E2E_BASE_URL when it is set (CI points it at the Docker image).
- * Otherwise it builds the web app and starts the server locally.
+ * Runs against E2E_BASE_URL when it is set (CI points it at the image it built).
+ * Otherwise start-vault.ts starts a fresh vault from the Docker image.
  */
-const externalBaseUrl = process.env.E2E_BASE_URL;
-const baseURL = externalBaseUrl ?? "http://localhost:8080";
+const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:8080";
 
 export default defineConfig({
   testDir: "./tests",
+  globalSetup: "./start-vault.ts",
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
@@ -30,13 +28,4 @@ export default defineConfig({
       dependencies: ["setup"],
     },
   ],
-  webServer: externalBaseUrl
-    ? undefined
-    : {
-        command: "bun run build && bun run start",
-        cwd: "..",
-        url: `${baseURL}/healthz`,
-        reuseExistingServer: !process.env.CI,
-        env: { DATA_DIR: join(tmpdir(), "document-vault-e2e"), LOG_LEVEL: "warn" },
-      },
 });

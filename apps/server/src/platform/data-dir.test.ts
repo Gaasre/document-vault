@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmod, mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ensureWritableDataDir } from "./data-dir";
@@ -18,10 +18,11 @@ describe("ensureWritableDataDir", () => {
     expect((await stat(dataDir)).isDirectory()).toBe(true);
   });
 
-  test.skipIf(process.getuid?.() === 0)("explains a folder it cannot write to", async () => {
-    const dataDir = await mkdtemp(join(tmpdir(), "vault-data-"));
-    created.push(dataDir);
-    await chmod(dataDir, 0o500);
-    await expect(ensureWritableDataDir(dataDir)).rejects.toThrow(/not writable/);
+  test("explains a folder it cannot write to", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "vault-data-"));
+    created.push(parent);
+    // A file where a folder should be blocks writing on every system, even for root.
+    await writeFile(join(parent, "taken"), "");
+    await expect(ensureWritableDataDir(join(parent, "taken", "data"))).rejects.toThrow(/not writable/);
   });
 });

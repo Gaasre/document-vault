@@ -75,7 +75,7 @@ The server is split by feature, not by layer. Each module in `src/modules/<featu
 | `*.tables.ts`  | The Drizzle tables the module owns                             | `drizzle-orm`                                   |
 | `*.test.ts`    | Behavior through `createApp`, not through internals            | Anything                                        |
 
-SQL migrations live in `apps/server/migrations`. After changing a `*.tables.ts` file, `bun run db:generate` (in `apps/server`) writes the next one with drizzle-kit, and the server applies it on start.
+SQL migrations live in `apps/server/migrations`. After changing a `*.tables.ts` file, `bun run db:generate` (in `apps/server`) writes the next one with drizzle-kit, and the server applies it on start. Migrations run with foreign keys off and are checked with `PRAGMA foreign_key_check` before they commit: drizzle-kit drops a column by rebuilding its table, and dropping a table with foreign keys on would delete every row that points at it.
 
 Modules talk to each other only through services. Wiring is plain function arguments in `createApp(deps)`, with no dependency-injection container. `main.ts` reads the configuration, checks the data folder and starts `Bun.serve`. `createApp` also returns the background work, the job worker and an hourly sweep of unclaimed uploads, which `main.ts` starts and tests drive by hand.
 
@@ -133,7 +133,7 @@ The look and feel is a separate design pass; the token names are fixed, and thei
 
 ## Data and storage
 
-About a dozen SQLite tables, plus Better Auth's four (`user`, `session`, `account`, `verification`): `person`, `doc_type`, `document`, `tag`, `document_tag`, `file`, `file_text`, `job`, `document_search` (FTS5) and `instance`. Ids are UUIDv7 text, times are UTC milliseconds, and a document's own date is a plain calendar date. SQLite runs in WAL mode with foreign keys on.
+About a dozen SQLite tables, plus Better Auth's four (`user`, `session`, `account`, `verification`): `person`, `doc_type`, `document`, `document_person`, `tag`, `document_tag`, `file`, `file_text`, `job`, `document_search` (FTS5) and `instance`. Ids are UUIDv7 text, times are UTC milliseconds, and a document's own date is a plain calendar date. SQLite runs in WAL mode with foreign keys on.
 
 All app data lives under one mounted folder:
 
@@ -151,13 +151,13 @@ Files on disk are named by id only. The database plus `originals/` is everything
 
 ## Processing and search
 
-After a document is saved, its title, person, type and tags are searchable at once; the text inside its files joins the index when background jobs finish. A PDF's own text layer is read first (`pdftotext`), and a page with fewer than 20 letters and digits of its own, such as a scan, is drawn at 300 dots per inch and read by Tesseract. Photos are always read by Tesseract, turned upright from their EXIF orientation first. Tesseract runs on one thread with the languages in `OCR_LANGS`. The text is kept per file in `file_text`, apart from the `file` row so listing files never loads it. Jobs live in a SQLite table and run in-process, one at a time; a failed step is retried three times with a growing delay (30 seconds, 5 minutes, 30 minutes), and the original stays downloadable either way.
+After a document is saved, its title, persons, type and tags are searchable at once; the text inside its files joins the index when background jobs finish. A PDF's own text layer is read first (`pdftotext`), and a page with fewer than 20 letters and digits of its own, such as a scan, is drawn at 300 dots per inch and read by Tesseract. Photos are always read by Tesseract, turned upright from their EXIF orientation first. Tesseract runs on one thread with the languages in `OCR_LANGS`. The text is kept per file in `file_text`, apart from the `file` row so listing files never loads it. Jobs live in a SQLite table and run in-process, one at a time; a failed step is retried three times with a growing delay (30 seconds, 5 minutes, 30 minutes), and the original stays downloadable either way.
 
 Previews are a job per file. poppler draws each page of a PDF and libheif decodes a HEIC photo; sharp then turns pages and photos into WebP images 1,600 pixels wide, plus a 480-pixel thumbnail of the first page, turning photos upright from their EXIF orientation. The pages appear in the viewer once the job is done; until then the page asks again every two seconds.
 
-One FTS5 row per document holds its title, tags, person, type and file text. Every word must match and the last one matches as a prefix. BM25 ranks title and tag matches above deep OCR matches; without search words the list stays newest first. The same `normalizeText()` runs on indexed text and queries: lowercase, strip accents and Arabic short vowels, and write ß, ligatures, Arabic letter variants and Arabic-Indic digits one way. Filters for person, type, tag and year are plain SQL beside the match, and `documents.facets` counts each filter's values as if that filter were off.
+One FTS5 row per document holds its title, tags, persons, type and file text. Every word must match and the last one matches as a prefix. BM25 ranks title and tag matches above deep OCR matches; without search words the list stays newest first. The same `normalizeText()` runs on indexed text and queries: lowercase, strip accents and Arabic short vowels, and write ß, ligatures, Arabic letter variants and Arabic-Indic digits one way. Filters for person, type, tag and year are plain SQL beside the match, and `documents.facets` counts each filter's values as if that filter were off. A document can belong to several persons (`document_person`): it shows under each of them and counts once for "Everyone".
 
-The documents module keeps the index, as it owns everything the index is made of. It rewrites a document's row when the document is saved, when the text of one of its files has been read and when its person is renamed; the server rebuilds the whole index on start when it holds a different number of documents, as after the upgrade that added search. A result found inside a file carries a snippet: the words around the first match, cut from the original text so it keeps its case and accents.
+The documents module keeps the index, as it owns everything the index is made of. It rewrites a document's row when the document is saved, when the text of one of its files has been read and when one of its persons is renamed; the server rebuilds the whole index on start when it holds a different number of documents, as after the upgrade that added search. A result found inside a file carries a snippet: the words around the first match, cut from the original text so it keeps its case and accents.
 
 ## Auth and access
 

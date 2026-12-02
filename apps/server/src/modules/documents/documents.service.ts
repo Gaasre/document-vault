@@ -10,6 +10,7 @@ import {
   foldName,
   MAX_FILES_PER_DOCUMENT,
   type NewDocument,
+  type Person,
   type UploadedFile,
 } from "@document-vault/contract";
 import { type Db, inTransaction } from "../../platform/db";
@@ -42,7 +43,9 @@ import {
   type LibraryFilter,
   linkTag,
   listTagNames,
+  personsOfDocuments,
   saveFileText,
+  setDocumentPersons,
   setFilePositions,
   setPreviewState,
   setTextStatus,
@@ -65,10 +68,12 @@ import { matchExpression, normalizeText, searchTerms, snippetOf } from "./search
  * files can be added, reordered and removed, and deleting it removes its
  * files' bytes too: there is no bin.
  *
+ * A document belongs to one person or to several.
+ *
  * Every document has an entry in the search index (ADR 11), rewritten whenever
- * its details, its files, its person's or type's name or the text of its files
- * change, so its details are found at once and its files' text once it has
- * been read.
+ * its details, its files, its persons' or type's names or the text of its
+ * files change, so its details are found at once and its files' text once it
+ * has been read.
  */
 
 export interface DocumentsDeps {
@@ -195,7 +200,7 @@ export function createDocument(deps: DocumentsDeps, memberId: string, input: New
   const id = Bun.randomUUIDv7();
 
   inTransaction(deps.db, () => {
-    if (!findPerson(deps, input.personId)) throw new DocumentError("person-not-found");
+    checkPersons(deps, input.personIds);
     if (!findDocType(deps, input.typeId)) throw new DocumentError("type-not-found");
     const uploads = claimableUploads(deps, memberId, input.fileIds);
 
@@ -203,7 +208,6 @@ export function createDocument(deps: DocumentsDeps, memberId: string, input: New
     const row: DocumentRow = {
       id,
       title: input.title,
-      personId: input.personId,
       typeId: input.typeId,
       date: input.date,
       addedBy: memberId,
@@ -211,6 +215,7 @@ export function createDocument(deps: DocumentsDeps, memberId: string, input: New
       updatedAt: now,
     };
     insertDocument(deps.db, row);
+    setDocumentPersons(deps.db, id, input.personIds);
     linkTags(deps, id, input.tags);
     attachUploads(deps, id, uploads, 0);
     indexDocument(deps, row);
@@ -219,14 +224,15 @@ export function createDocument(deps: DocumentsDeps, memberId: string, input: New
 }
 
 /**
- * Changes a document's details: only those given, a null date clearing it
- * and tags replacing the ones it had.
+ * Changes a document's details: only those given, a null date clearing it,
+ * and persons and tags replacing the ones it had.
  */
 export function updateDocument(deps: DocumentsDeps, id: string, changes: DocumentChanges): Document {
   inTransaction(deps.db, () => {
     const row = existingDocument(deps, id);
-    if (changes.personId !== undefined && !findPerson(deps, changes.personId)) {
-      throw new DocumentError("person-not-found");
+    if (changes.personIds !== undefined) {
+      checkPersons(deps, changes.personIds);
+      setDocumentPersons(deps.db, id, changes.personIds);
     }
     if (changes.typeId !== undefined && !findDocType(deps, changes.typeId)) {
       throw new DocumentError("type-not-found");
@@ -239,7 +245,6 @@ export function updateDocument(deps: DocumentsDeps, id: string, changes: Documen
     documentChanged(deps, {
       ...row,
       title: changes.title ?? row.title,
-      personId: changes.personId ?? row.personId,
       typeId: changes.typeId ?? row.typeId,
       date: changes.date === undefined ? row.date : changes.date,
     });
@@ -384,6 +389,7 @@ export function documentFacets(deps: DocumentsDeps, query: DocumentFilter = {}):
   const typeCounts = countOf(counts.types);
   const types = docTypesById(deps, [...typeCounts.keys()]);
   return {
+    total: counts.total,
     persons: listPersons(deps).map((person) => ({ ...person, count: personCounts.get(person.id) ?? 0 })),
     types: [...types.values()]
       .map((type) => ({ ...type, count: typeCounts.get(type.id) ?? 0 }))
@@ -553,6 +559,11 @@ function documentChanged(deps: DocumentsDeps, row: DocumentRow): void {
   indexDocument(deps, changed);
 }
 
+/** Throws when one of these persons is no longer in the vault. */
+function checkPersons(deps: DocumentsDeps, personIds: readonly string[]): void {
+  if (personsById(deps, personIds).size !== personIds.length) throw new DocumentError("person-not-found");
+}
+
 function linkTags(deps: DocumentsDeps, documentId: string, tags: readonly string[]): void {
   for (const tag of tags) linkTag(deps.db, documentId, upsertTag(deps.db, tag, foldName(tag)));
 }
@@ -620,19 +631,19 @@ function libraryFilter(query: DocumentFilter): { filter: LibraryFilter; terms: s
 }
 
 /**
- * Writes the document's search entry: its title, tags, person, type and the
+ * Writes the document's search entry: its title, tags, persons, type and the
  * text read from its files so far, each normalized. Runs inside the caller's
  * transaction.
  */
 function indexDocument(deps: DocumentsDeps, row: DocumentRow): void {
-  const person = personsById(deps, [row.personId]).get(row.personId);
+  const persons = documentPersons(deps, [row.id]).get(row.id) ?? [];
   const type = docTypesById(deps, [row.typeId]).get(row.typeId);
   const tags = tagsOfDocuments(deps.db, [row.id]).map((tag) => tag.name);
   writeSearchEntry(deps.db, {
     documentId: row.id,
     title: normalizeText(row.title),
     tags: normalizeText(tags.join(" ")),
-    person: normalizeText(person?.name ?? ""),
+    person: normalizeText(persons.map((person) => person.name).join(" ")),
     type: normalizeText(type?.name ?? ""),
     body: normalizeText(documentTexts(deps.db, [row.id]).get(row.id) ?? ""),
   });
@@ -649,10 +660,23 @@ interface Described {
   files: DocumentFile[];
 }
 
-/** Documents with their person, type, tags and files, looked up for all of them at once. */
+/** Each document's persons, by name. */
+function documentPersons(deps: DocumentsDeps, documentIds: readonly string[]): Map<string, Person[]> {
+  const links = personsOfDocuments(deps.db, documentIds);
+  const persons = personsById(deps, [...new Set(links.map((link) => link.personId))]);
+  const byDocument = groupBy(links, (link) => link.documentId);
+  return new Map(
+    [...byDocument].map(([id, rows]) => [
+      id,
+      rows.map((link) => present(persons.get(link.personId), "person", link.personId)).sort(byPersonName),
+    ]),
+  );
+}
+
+/** Documents with their persons, type, tags and files, looked up for all of them at once. */
 function describe(deps: DocumentsDeps, rows: readonly DocumentRow[]): Described[] {
   const ids = rows.map((row) => row.id);
-  const persons = personsById(deps, [...new Set(rows.map((row) => row.personId))]);
+  const persons = documentPersons(deps, ids);
   const types = docTypesById(deps, [...new Set(rows.map((row) => row.typeId))]);
   const tags = groupBy(tagsOfDocuments(deps.db, ids), (tag) => tag.documentId);
   const files = groupBy(filesOfDocuments(deps.db, ids), (file) => file.documentId ?? "");
@@ -662,7 +686,7 @@ function describe(deps: DocumentsDeps, rows: readonly DocumentRow[]): Described[
       id: row.id,
       title: row.title,
       date: row.date,
-      person: present(persons.get(row.personId), "person", row.personId),
+      persons: present(persons.get(row.id), "persons of document", row.id),
       type: present(types.get(row.typeId), "type", row.typeId),
       tags: (tags.get(row.id) ?? []).map((tag) => tag.name).sort(byName),
       createdAt: row.createdAt,
@@ -701,6 +725,10 @@ function groupBy<T>(items: readonly T[], key: (item: T) => string): Map<string, 
 
 function byName(a: string, b: string): number {
   return a.localeCompare(b, undefined, { sensitivity: "base" });
+}
+
+function byPersonName(a: Person, b: Person): number {
+  return byName(a.name, b.name);
 }
 
 async function writeAll(handle: Awaited<ReturnType<typeof open>>, chunk: Uint8Array): Promise<void> {

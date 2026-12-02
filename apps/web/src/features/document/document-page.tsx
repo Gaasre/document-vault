@@ -1,4 +1,4 @@
-import { type Document, type DocumentFile, fileUrls } from "@document-vault/contract";
+import { type Document, type DocumentFile, fileUrls, type Person } from "@document-vault/contract";
 import {
   ActionCapsule,
   Alert,
@@ -12,6 +12,7 @@ import {
   DownloadIcon,
   Hero,
   Menu,
+  MenuChecks,
   MenuChoices,
   MenuItem,
   MenuNote,
@@ -106,7 +107,7 @@ function DocumentView(props: { id: string }) {
   );
 }
 
-/** The title, person, type, date and tags, each saved as soon as it changes. */
+/** The title, persons, type, date and tags, each saved as soon as it changes. */
 function Details(props: { data: SavedDocument; choices: Choices; run: (change: Promise<unknown>) => void }) {
   const document = () => props.data.document();
   const [title, setTitle] = createSignal(() => document().title);
@@ -125,11 +126,21 @@ function Details(props: { data: SavedDocument; choices: Choices; run: (change: P
     if (next !== document().title) props.run(props.data.update({ title: next }, { title: next }));
   }
 
-  const choosePerson = (id: string, name: string) =>
-    props.data.update({ personId: id }, { person: { id, name } });
   const chooseType = (id: string, name: string) => props.data.update({ typeId: id }, { type: { id, name } });
   const nameOf = (options: readonly { value: string; label: string }[], id: string) =>
     options.find((option) => option.value === id)?.label ?? "";
+  const personIds = () => document().persons.map((person) => person.id);
+  const personNames = () =>
+    document()
+      .persons.map((person) => person.name)
+      .join(", ");
+  /** Saves who the document belongs to; `added` names a person the list does not show yet. */
+  const choosePersons = (ids: string[], added?: Person) => {
+    const persons = ids
+      .map((id) => (id === added?.id ? added : { id, name: nameOf(personOptions(), id) }))
+      .sort((a, b) => byName(a.name, b.name));
+    return props.data.update({ personIds: ids }, { persons });
+  };
 
   return (
     <>
@@ -141,17 +152,17 @@ function Details(props: { data: SavedDocument; choices: Choices; run: (change: P
         onCommit={commitTitle}
       />
       <DetailList>
-        <DetailRow label="Person">
+        <DetailRow label={document().persons.length > 1 ? "People" : "Person"}>
           <Menu
             look="value"
             align="start"
-            label={`Person: ${document().person.name}`}
-            trigger={<span dir="auto">{document().person.name}</span>}
+            label={`${document().persons.length > 1 ? "People" : "Person"}: ${personNames()}`}
+            trigger={<span dir="auto">{personNames()}</span>}
           >
-            <MenuChoices
+            <MenuChecks
               options={personOptions()}
-              value={document().person.id}
-              onChange={(id) => props.run(choosePerson(id, nameOf(personOptions(), id)))}
+              value={personIds()}
+              onChange={(ids) => props.run(choosePersons(ids))}
             />
             <MenuSeparator />
             <MenuItem onSelect={() => setAdding("person")}>New person…</MenuItem>
@@ -200,7 +211,7 @@ function Details(props: { data: SavedDocument; choices: Choices; run: (change: P
         maxLength={60}
         onSubmit={async (name) => {
           const id = await props.choices.addPerson(name);
-          await refused(choosePerson(id, name));
+          if (!personIds().includes(id)) await refused(choosePersons([...personIds(), id], { id, name }));
         }}
       />
       <NameDialog

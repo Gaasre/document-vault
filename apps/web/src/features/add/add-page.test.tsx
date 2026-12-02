@@ -68,11 +68,14 @@ describe("adding a document", () => {
     // The title starts from the first file's name.
     expect((screen.getByLabelText("Title") as HTMLTextAreaElement).value).toBe("Rental contract");
 
+    // A document can belong to several people.
+    screen.getByRole("button", { name: max.name }).click();
     screen.getByRole("button", { name: "New person" }).click();
     await enter("New person", "Flat");
     await vi.waitFor(() =>
       expect(screen.getByRole("button", { name: "Flat" }).getAttribute("aria-pressed")).toBe("true"),
     );
+    expect(screen.getByRole("button", { name: max.name }).getAttribute("aria-pressed")).toBe("true");
     await chooseType("Contract");
     screen.getByRole("button", { name: "Add date on the document" }).click();
     await enter("Date on the document", "2025-03-14");
@@ -84,7 +87,7 @@ describe("adding a document", () => {
     const [saved] = vault.documents;
     expect(saved).toMatchObject({
       title: "Rental contract",
-      person: { name: "Flat" },
+      persons: [{ name: "Flat" }, { name: max.name }],
       type: { name: "Contract" },
       date: "2025-03-14",
       tags: ["landlord"],

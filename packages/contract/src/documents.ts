@@ -6,8 +6,9 @@ import { foldName } from "./text";
 
 /**
  * Documents: one real-world paper made of one or more ordered files, with a
- * title, a person, a type, an optional date and free tags. Everything belongs
- * to the household, so every member sees, changes and deletes every document.
+ * title, the persons it belongs to, a type, an optional date and free tags.
+ * Everything belongs to the household, so every member sees, changes and
+ * deletes every document.
  *
  * Bytes travel over plain HTTP routes, not procedures (see `fileUrls`): a file
  * is uploaded first, then attached to a document by its id.
@@ -38,6 +39,13 @@ export const TagsSchema = z
       return true;
     });
   });
+
+/** Who a document belongs to: one person or several, such as both parents on a lease. Each once. */
+const PersonIdsSchema = z
+  .array(z.string().min(1))
+  .min(1)
+  .max(20)
+  .overwrite((ids) => [...new Set(ids)]);
 
 /** The document's own date, such as a letter's, as a calendar date: "2025-03-14". */
 export const DocumentDateSchema = z.iso.date();
@@ -84,7 +92,8 @@ const DocumentFieldsSchema = z.object({
   id: z.string(),
   title: z.string(),
   date: DocumentDateSchema.nullable(),
-  person: PersonSchema,
+  /** Who it belongs to, by name. */
+  persons: z.array(PersonSchema).min(1),
   type: DocTypeSchema,
   tags: z.array(z.string()),
   createdAt: z.date(),
@@ -108,7 +117,7 @@ export const DocumentSummarySchema = DocumentFieldsSchema.extend({
   /**
    * When a search found words inside the document's files: the words around
    * the first of them, as the files spell them. Null when the search matched
-   * only the title, tags, person or type, and when there is no search.
+   * only the title, tags, persons or type, and when there is no search.
    */
   snippet: z.array(SnippetPartSchema).nullable(),
 });
@@ -133,7 +142,7 @@ const FileIdsSchema = z
 
 export const NewDocumentSchema = z.object({
   title: DocumentTitleSchema,
-  personId: z.string().min(1),
+  personIds: PersonIdsSchema,
   typeId: z.string().min(1),
   date: DocumentDateSchema.nullable().default(null),
   tags: TagsSchema.default([]),
@@ -144,11 +153,11 @@ export type NewDocument = z.infer<typeof NewDocumentSchema>;
 
 /**
  * New details for a saved document. Only the fields given change: a null date
- * clears it, and tags replace the ones it had.
+ * clears it, and persons and tags replace the ones it had.
  */
 export const DocumentChangesSchema = z.object({
   title: DocumentTitleSchema.optional(),
-  personId: z.string().min(1).optional(),
+  personIds: PersonIdsSchema.optional(),
   typeId: z.string().min(1).optional(),
   date: DocumentDateSchema.nullable().optional(),
   tags: TagsSchema.optional(),
@@ -160,7 +169,8 @@ export type DocumentChanges = z.infer<typeof DocumentChangesSchema>;
  * What narrows the library. `q` searches titles, tags, persons, types and the
  * text inside files: every word must be found, the last one as the start of
  * a word, ignoring case and accents. The filters keep the documents of one
- * person, one type, one tag or one year (of the document's own date).
+ * person (among others it may belong to), one type, one tag or one year (of
+ * the document's own date).
  */
 export const DocumentFilterSchema = z.object({
   q: z.string().trim().max(200).optional(),
@@ -186,7 +196,9 @@ const counted = { count: z.number().int().nonnegative() };
  * would give.
  */
 export const DocumentFacetsSchema = z.object({
-  /** Every person, by name, even those with no documents. */
+  /** How many documents there are without the person filter, each counted once however many persons it has. */
+  total: z.number().int().nonnegative(),
+  /** Every person, by name, even those with no documents. A document counts for each of its persons. */
   persons: z.array(PersonSchema.extend(counted)),
   /** Types, tags and years in use; types and tags most used first, years newest first. */
   types: z.array(DocTypeSchema.extend(counted)),

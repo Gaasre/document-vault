@@ -57,7 +57,7 @@ export function AddPage() {
   const queue = createUploadQueue();
   const [title, setTitle] = createSignal("");
   const [titleEdited, setTitleEdited] = createSignal(false);
-  const [personId, setPersonId] = createSignal<string | null>(null);
+  const [personIds, setPersonIds] = createSignal<string[]>([]);
   const [typeId, setTypeId] = createSignal<string | null>(null);
   const [date, setDate] = createSignal<string | null>(null);
   const [tags, setTags] = createSignal<string[]>([]);
@@ -134,7 +134,7 @@ export function AddPage() {
 
   async function save() {
     if (saving()) return;
-    const found: Missing = { title: !title().trim(), person: !personId(), type: !typeId() };
+    const found: Missing = { title: !title().trim(), person: personIds().length === 0, type: !typeId() };
     setMissing(found);
     if (found.title || found.person || found.type) {
       const rows = [...(panel?.querySelectorAll("[data-invalid]") ?? [])];
@@ -155,7 +155,7 @@ export function AddPage() {
     try {
       await createDocument({
         title: title().trim(),
-        personId: personId() ?? "",
+        personIds: personIds(),
         typeId: typeId() ?? "",
         date: date(),
         tags: tags(),
@@ -215,13 +215,13 @@ export function AddPage() {
               />
             </div>
             <DetailList>
-              <DetailRow label="Person" invalid={missing().person}>
+              <DetailRow label={personIds().length > 1 ? "People" : "Person"} invalid={missing().person}>
                 <OptionRow
                   label="Person"
                   options={personOptions()}
-                  value={personId()}
-                  onChange={(id) => {
-                    setPersonId(id);
+                  value={personIds()}
+                  onChange={(ids) => {
+                    setPersonIds(ids);
                     setMissing((now) => ({ ...now, person: false }));
                   }}
                   onAdd={choices.addPerson}

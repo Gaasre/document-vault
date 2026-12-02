@@ -202,6 +202,19 @@
     text-overflow: ellipsis;
   }
 
+  /* Who it belongs to and its type. Many names shorten; the type stays whole. */
+  .about {
+    display: flex;
+  }
+
+  .about > span:last-child {
+    flex-shrink: 0;
+  }
+
+  .about > span:last-child::before {
+    content: "\a0· ";
+  }
+
   /* A search hit inside the files takes the meta line's place. */
   .snippet {
     display: block;
@@ -368,7 +381,7 @@
       font-size: 0.78125rem;
     }
 
-    .meta span:last-child:not(:first-child) {
+    .meta > span:last-child:not(:first-child) {
       display: none;
     }
 

@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import {
+  MenuCheckboxItem,
   MenuContent,
   MenuItemIndicator,
   MenuRadioGroup,
@@ -37,7 +38,7 @@ export interface MenuProps {
   look: MenuTriggerLook;
   /** Which edge of the button the menu lines up with. Defaults to "end". */
   align?: "start" | "end";
-  /** MenuHeading, MenuNote, MenuItem, MenuChoices and MenuSeparator. */
+  /** MenuHeading, MenuNote, MenuItem, MenuChoices, MenuChecks and MenuSeparator. */
   children: JSX.Element;
 }
 
@@ -141,6 +142,48 @@ export function MenuChoices(props: MenuChoicesProps) {
         )}
       </For>
     </MenuRadioGroup>
+  );
+}
+
+export interface MenuChecksProps {
+  options: readonly { value: string; label: string }[];
+  /** The checked options' values. */
+  value: readonly string[];
+  onChange: (value: string[]) => void;
+}
+
+/**
+ * A list of options, any number of them checked: each shows in bold with a
+ * check. The menu stays open while options are checked and unchecked. At
+ * least one stays checked: the last one cannot be unchecked.
+ */
+export function MenuChecks(props: MenuChecksProps) {
+  return (
+    <For each={props.options}>
+      {(option) => {
+        const checked = () => props.value.includes(option.value);
+        return (
+          <MenuCheckboxItem
+            class={styles.item}
+            value={option.value}
+            checked={checked()}
+            disabled={checked() && props.value.length === 1}
+            onCheckedChange={(on) =>
+              props.onChange(
+                on ? [...props.value, option.value] : props.value.filter((value) => value !== option.value),
+              )
+            }
+          >
+            <span class={styles.text} dir="auto">
+              {option.label}
+            </span>
+            <MenuItemIndicator class={styles.check}>
+              <CheckIcon />
+            </MenuItemIndicator>
+          </MenuCheckboxItem>
+        );
+      }}
+    </For>
   );
 }
 

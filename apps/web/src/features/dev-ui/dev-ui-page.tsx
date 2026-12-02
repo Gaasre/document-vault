@@ -70,7 +70,7 @@ const YEARS = ["2026", "2025", "2023", "2021"];
 /** Development-only catalog of the ui components in their states. Not part of production builds. */
 export function DevUiPage() {
   const [title, setTitle] = createSignal("Rental contract");
-  const [person, setPerson] = createSignal<string | null>("erika");
+  const [persons, setPersons] = createSignal<string[]>(["erika"]);
   const [type, setType] = createSignal<string | null>(null);
   const [date, setDate] = createSignal<string | null>("2025-03-14");
   const [tags, setTags] = createSignal(["tax 2025", "landlord"]);
@@ -223,12 +223,12 @@ export function DevUiPage() {
         <div class={styles.panel}>
           <TitleField label="Title" placeholder="Name this document" value={title()} onInput={setTitle} />
           <DetailList>
-            <DetailRow label="Person">
+            <DetailRow label={persons().length > 1 ? "People" : "Person"}>
               <OptionRow
                 label="Person"
                 options={PEOPLE}
-                value={person()}
-                onChange={setPerson}
+                value={persons()}
+                onChange={setPersons}
                 onAdd={async (name) => name}
                 addLabel="New person"
               />

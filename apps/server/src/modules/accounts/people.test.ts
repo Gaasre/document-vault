@@ -164,7 +164,7 @@ describe("the admin's People list", () => {
     const vault = createTestApp();
     const library = await setUpLibrary(vault);
     const flat = await library.admin.client.persons.create({ name: "Flat" });
-    await library.addDocument(undefined, { personId: flat.id });
+    await library.addDocument(undefined, { personIds: [flat.id] });
 
     await expect(library.admin.client.people.remove({ id: flat.id })).rejects.toMatchObject({
       code: "CONFLICT",

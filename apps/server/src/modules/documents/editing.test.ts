@@ -26,15 +26,23 @@ describe("editing a document", () => {
     const { library, client } = await setUp();
     const saved = await library.addDocument(undefined, { date: "2024-01-01", tags: ["flat"] });
     const tax = typeNamed(library.types, "Tax");
+    const erika = await client.persons.create({ name: "Erika Mustermann" });
 
     const updated = await client.documents.update({
       id: saved.id,
       title: "Lease",
+      personIds: [library.person.id, erika.id],
       typeId: tax.id,
       date: null,
     });
 
-    expect(updated).toEqual({ ...saved, title: "Lease", type: tax, date: null });
+    expect(updated).toEqual({
+      ...saved,
+      title: "Lease",
+      persons: [erika, library.person],
+      type: tax,
+      date: null,
+    });
   });
 
   test("is found by its new details, and no longer by the old ones", async () => {

@@ -103,8 +103,8 @@ export function addDocument(
   details: Partial<Omit<NewDocument, "fileIds">> & { title: string; text?: string },
   files: Partial<DocumentFile>[] = [{}],
 ): Document {
-  const person = vault.persons.find((candidate) => candidate.id === details.personId) ?? vault.persons[0];
-  if (!person) throw new Error("add a person first");
+  const [first] = vault.persons;
+  if (!first) throw new Error("add a person first");
   const fileIds = files.map((file) => {
     const stored = {
       ...fakeFile(file.name ?? "scan.pdf", 2048),
@@ -118,7 +118,7 @@ export function addDocument(
   });
   const saved = saveDocument(vault.signedInId ?? "", {
     title: details.title,
-    personId: person.id,
+    personIds: details.personIds ?? [first.id],
     typeId: details.typeId ?? "type-contract",
     date: details.date ?? null,
     tags: details.tags ?? [],
@@ -185,8 +185,7 @@ function fakeFile(name: string, size: number): UploadedFile {
 }
 
 function saveDocument(memberId: string, input: NewDocument): Document {
-  const person = vault.persons.find((candidate) => candidate.id === input.personId);
-  if (!person) throw defined("NOT_FOUND", "This person is no longer in the vault. Choose another one.");
+  const persons = personsNamed(input.personIds, "This person is no longer in the vault. Choose another one.");
   const type = vault.types.find((candidate) => candidate.id === input.typeId);
   if (!type) throw defined("NOT_FOUND", "This type no longer exists. Choose another one.");
   const files = input.fileIds.map((id) => vault.files.get(id));
@@ -207,7 +206,7 @@ function saveDocument(memberId: string, input: NewDocument): Document {
     id,
     title: input.title.trim(),
     date: input.date,
-    person: { id: person.id, name: person.name },
+    persons,
     type,
     tags: [...input.tags].sort((a, b) => byName({ name: a }, { name: b })),
     createdAt: new Date(Date.UTC(2026, 11, 1, 12, nextId)),
@@ -290,6 +289,17 @@ function snippetOf(text: string, terms: string[]): DocumentSummary["snippet"] {
   return null;
 }
 
+/** The persons with these ids, by name; throws NOT_FOUND with `gone` when one is missing. */
+function personsNamed(ids: readonly string[], gone: string): Person[] {
+  return ids
+    .map((id) => {
+      const person = vault.persons.find((candidate) => candidate.id === id);
+      if (!person) throw defined("NOT_FOUND", gone);
+      return { id: person.id, name: person.name };
+    })
+    .sort(byName);
+}
+
 type FilterKind = "person" | "type" | "tag" | "year";
 
 /** The documents that pass the search and the filters, leaving out the `except` kind, newest first. */
@@ -299,10 +309,16 @@ function filtered(filter: DocumentFilter = {}, except?: FilterKind): StoredDocum
   return vault.documents.filter(
     (document) =>
       hasTerms(
-        [document.title, ...document.tags, document.person.name, document.type.name, document.text].join(" "),
+        [
+          document.title,
+          ...document.tags,
+          ...document.persons.map((person) => person.name),
+          document.type.name,
+          document.text,
+        ].join(" "),
         terms,
       ) &&
-      (!on("person", filter.personId) || document.person.id === filter.personId) &&
+      (!on("person", filter.personId) || document.persons.some((person) => person.id === filter.personId)) &&
       (!on("type", filter.typeId) || document.type.id === filter.typeId) &&
       (!on("year", filter.year) || document.date?.startsWith(`${filter.year}-`)) &&
       (!on("tag", filter.tag) || document.tags.some((tag) => foldName(tag) === foldName(filter.tag ?? ""))),
@@ -441,7 +457,7 @@ const fakeApi = {
       await reachable();
       if (adminOnly().id === id) throw defined("FORBIDDEN", "The admin cannot be removed.");
       const person = existing(id);
-      if (vault.documents.some((document) => document.person.id === id)) {
+      if (vault.documents.some((document) => document.persons.some((person) => person.id === id))) {
         throw defined("CONFLICT", "This person still has documents, so they stay in the vault.");
       }
       vault.persons = vault.persons.filter((candidate) => candidate !== person);
@@ -516,7 +532,8 @@ const fakeApi = {
     facets: async (input: DocumentFilter = {}): Promise<DocumentFacets> => {
       await reachable();
       signedIn();
-      const persons = countBy(filtered(input, "person"), (document) => [document.person.id]);
+      const everyone = filtered(input, "person");
+      const persons = countBy(everyone, (document) => document.persons.map((person) => person.id));
       const types = countBy(filtered(input, "type"), (document) => [document.type.id]);
       const tags = countBy(filtered(input, "tag"), (document) => document.tags);
       const years = countBy(filtered(input, "year"), (document) =>
@@ -525,6 +542,7 @@ const fakeApi = {
       const mostUsedFirst = (a: { name: string; count: number }, b: { name: string; count: number }) =>
         b.count - a.count || byName(a, b);
       return {
+        total: everyone.length,
         persons: vault.persons
           .map(({ id, name }) => ({ id, name, count: persons.get(id) ?? 0 }))
           .sort(byName),
@@ -555,18 +573,15 @@ const fakeApi = {
       await reachable();
       signedIn();
       const document = storedDocument(id);
-      const person =
-        changes.personId === undefined
-          ? null
-          : vault.persons.find((candidate) => candidate.id === changes.personId);
-      if (person === undefined) throw defined("NOT_FOUND", "This person is no longer in the vault.");
+      const persons =
+        changes.personIds && personsNamed(changes.personIds, "This person is no longer in the vault.");
       const type =
         changes.typeId === undefined
           ? null
           : vault.types.find((candidate) => candidate.id === changes.typeId);
       if (type === undefined) throw defined("NOT_FOUND", "This type no longer exists.");
       if (changes.title !== undefined) document.title = changes.title.trim();
-      if (person) document.person = { id: person.id, name: person.name };
+      if (persons) document.persons = persons;
       if (type) document.type = { ...type };
       if (changes.date !== undefined) document.date = changes.date;
       if (changes.tags) document.tags = [...changes.tags].sort((a, b) => byName({ name: a }, { name: b }));

@@ -91,7 +91,7 @@ describe("searching the library", () => {
   test("shows only the documents of the person chosen in the heading", async () => {
     const leo = addPerson("Leo");
     addDocument({ title: "Payslip March" });
-    addDocument({ title: "School report", personId: leo.id });
+    addDocument({ title: "School report", personIds: [leo.id] });
     visit("/");
     await screen.findByRole("list", { name: "Documents" });
 

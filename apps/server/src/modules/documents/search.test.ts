@@ -12,7 +12,7 @@ function letter(...lines: string[]) {
   return [{ bytes: fakePdf([{ lines }]), name: "letter.pdf" }];
 }
 
-/** Two payslips, Max's and Erika's, and Max's rental contract, added in that order. */
+/** Two payslips, Max's and Erika's, and the rental contract they share, added in that order. */
 async function addThreeDocuments(library: Library) {
   const erika = await library.admin.client.persons.create({ name: "Erika Mustermann" });
   const payslip = typeNamed(library.types, "Payslip").id;
@@ -24,12 +24,17 @@ async function addThreeDocuments(library: Library) {
   });
   await library.addDocument(undefined, {
     title: "Payslip April",
-    personId: erika.id,
+    personIds: [erika.id],
     typeId: payslip,
     date: "2025-04-30",
     tags: ["work"],
   });
-  await library.addDocument(undefined, { title: "Rental contract", date: "2024-01-01", tags: ["flat"] });
+  await library.addDocument(undefined, {
+    title: "Rental contract",
+    personIds: [library.person.id, erika.id],
+    date: "2024-01-01",
+    tags: ["flat"],
+  });
   return { erika, payslip };
 }
 
@@ -178,6 +183,16 @@ describe("filtering the library", () => {
     expect(await list({ tag: "WORK", personId: erika.id })).toEqual(["Payslip April"]);
   });
 
+  test("lists a shared document under each of its persons, and finds it by either name", async () => {
+    const vault = createTestApp();
+    const library = await setUpLibrary(vault);
+    const { erika } = await addThreeDocuments(library);
+    const list = async (filter: object) => titles(await library.admin.client.documents.list(filter));
+
+    expect(await list({ personId: erika.id })).toEqual(["Rental contract", "Payslip April"]);
+    expect(await list({ q: "erika contract" })).toEqual(["Rental contract"]);
+  });
+
   test("counts each filter's values as if that filter were off", async () => {
     const vault = createTestApp();
     const library = await setUpLibrary(vault);
@@ -186,8 +201,9 @@ describe("filtering the library", () => {
     const facets = await library.admin.client.documents.facets({ personId: library.person.id });
 
     expect(facets).toEqual({
+      total: 3,
       persons: [
-        { ...erika, count: 1 },
+        { ...erika, count: 2 },
         { ...library.person, count: 2 },
       ],
       types: [

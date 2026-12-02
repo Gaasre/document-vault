@@ -5,7 +5,7 @@ import { chooseFiles, fakeFile } from "../../test/dom";
 vi.mock("../../lib/api", () => import("../../test/fake-api"));
 
 const { App } = await import("../../app");
-const { addAccount, addDocument, finishPreviews, resetVault, signInAs, vault } = await import(
+const { addAccount, addDocument, addPerson, finishPreviews, resetVault, signInAs, vault } = await import(
   "../../test/fake-api"
 );
 const { PREVIEW_POLL_MS } = await import("../../lib/poll");
@@ -100,6 +100,7 @@ describe("changing a document", () => {
   }
 
   test("saves each detail where it is changed", async () => {
+    addPerson("Erika Mustermann");
     const { stored } = await openContract();
 
     const title = screen.getByLabelText("Title") as HTMLTextAreaElement;
@@ -108,8 +109,16 @@ describe("changing a document", () => {
     fireEvent.blur(title);
     screen.getByRole("button", { name: "Type: Contract" }).click();
     (await screen.findByRole("menuitemradio", { name: "Tax" })).click();
+    screen.getByRole("button", { name: `Person: ${max.name}` }).click();
+    (await screen.findByRole("menuitemcheckbox", { name: "Erika Mustermann" })).click();
 
-    await vi.waitFor(() => expect(stored()).toMatchObject({ title: "Lease", type: { name: "Tax" } }));
+    await vi.waitFor(() =>
+      expect(stored()).toMatchObject({
+        title: "Lease",
+        type: { name: "Tax" },
+        persons: [{ name: "Erika Mustermann" }, { name: max.name }],
+      }),
+    );
   });
 
   test("adds files after the ones it has, once they are uploaded", async () => {

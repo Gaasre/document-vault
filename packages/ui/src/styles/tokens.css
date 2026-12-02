@@ -68,7 +68,7 @@
     --color-logo-gap: light-dark(
       #fafaf9,
       #232326
-    ); /* the cut between the sheets of the Vault mark, sits on glass */
+    ); /* the groove and wheel cut into the Vault mark's door, sits on glass */
     --color-shade: light-dark(
       rgb(16 17 21),
       rgb(8 8 10)
@@ -246,6 +246,8 @@
     --motion-fast: 140ms; /* hover, press, small state changes */
     --motion-base: 260ms; /* menus, tokens, toasts, rows entering */
     --motion-slow: 460ms; /* card lift, dialogs, sheets, page and shared-element transitions */
+    --motion-unlock: 1100ms; /* the Vault mark's wheel spinning open as sign in appears */
+    --motion-wait: 1500ms; /* one beat of a waiting loop: the wheel on the loading screen turning one spoke */
 
     --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1); /* things arriving; the default curve */
     --ease-in: cubic-bezier(0.4, 0, 1, 1); /* things leaving */
@@ -305,6 +307,8 @@
       --motion-fast: 0ms;
       --motion-base: 0ms;
       --motion-slow: 0ms;
+      --motion-unlock: 0ms;
+      --motion-wait: 0ms;
     }
   }
 }

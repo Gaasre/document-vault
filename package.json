@@ -22,11 +22,13 @@
     "test": "bun test ./scripts && bun run --filter '*' test",
     "e2e": "bun run --filter @document-vault/e2e e2e",
     "check:files": "bun scripts/check-no-documents.ts --all",
-    "verify": "bun run lint && bun run typecheck && bun run test && bun run check:files"
+    "verify": "bun run lint && bun run typecheck && bun run test && bun run check:files",
+    "icons": "bun scripts/make-icons.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
     "@types/bun": "1.4.5",
+    "sharp": "0.35.6",
     "typescript": "7.0.2"
   }
 }

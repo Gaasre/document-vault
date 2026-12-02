@@ -1,4 +1,5 @@
 import "@document-vault/ui/styles.css";
+import "./boot.css";
 import { render } from "@solidjs/web";
 import { App } from "./app";
 

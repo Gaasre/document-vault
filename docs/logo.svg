@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 26 26">
+  <title>Document Vault</title>
+  <defs><mask id="door" maskUnits="userSpaceOnUse" x="0" y="0" width="26" height="26">
+    <g fill="#fff"><rect x="2" y="7.2" width="2.6" height="3.4" rx="0.9"/><rect x="2" y="15.4" width="2.6" height="3.4" rx="0.9"/><circle cx="14" cy="13" r="10"/></g>
+    <circle cx="14" cy="13" r="7.8" fill="none" stroke="#000" stroke-width="0.75"/>
+    <g fill="#000"><g transform="rotate(0 14 13)"><rect x="13.475" y="8.1" width="1.05" height="4.9" rx="0.525"/><circle cx="14" cy="8.1" r="1"/></g><g transform="rotate(72 14 13)"><rect x="13.475" y="8.1" width="1.05" height="4.9" rx="0.525"/><circle cx="14" cy="8.1" r="1"/></g><g transform="rotate(144 14 13)"><rect x="13.475" y="8.1" width="1.05" height="4.9" rx="0.525"/><circle cx="14" cy="8.1" r="1"/></g><g transform="rotate(216 14 13)"><rect x="13.475" y="8.1" width="1.05" height="4.9" rx="0.525"/><circle cx="14" cy="8.1" r="1"/></g><g transform="rotate(288 14 13)"><rect x="13.475" y="8.1" width="1.05" height="4.9" rx="0.525"/><circle cx="14" cy="8.1" r="1"/></g><circle cx="14" cy="13" r="1.75"/></g>
+    <circle cx="14" cy="13" r="0.7" fill="#fff"/>
+  </mask></defs>
+  <rect width="26" height="26" rx="5.85" fill="#17171a"/>
+  <g transform="translate(13 13) scale(0.64) translate(-13 -13)"><rect width="26" height="26" fill="#f4f4f2" mask="url(#door)"/></g>
+</svg>

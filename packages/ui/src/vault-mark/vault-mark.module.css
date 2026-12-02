@@ -8,41 +8,36 @@
     --gap: var(--color-bg);
   }
 
-  .mark rect {
-    transform-box: fill-box;
-    transform-origin: 50% 100%;
+  /* The groove around the door and the wheel are cut into the door in the colour behind it. */
+  .groove {
+    fill: none;
     stroke: var(--gap);
-    stroke-width: 1.3px;
-    paint-order: stroke;
+    stroke-width: 0.75px;
+  }
+
+  .wheel {
+    fill: var(--gap);
+    transform-box: view-box;
+    transform-origin: 14px 13px;
     transition: transform var(--motion-slow) var(--ease-spring);
   }
 
-  .mark rect:first-child {
-    transform: translateX(-1.6px) rotate(-19deg);
-    fill: color-mix(in srgb, currentColor 42%, var(--gap));
+  .hub {
+    fill: currentColor;
   }
 
-  .mark rect:last-child {
-    transform: translateX(1.6px) rotate(19deg);
+  :is(a, button):hover > .mark .wheel {
+    transform: rotate(72deg);
   }
 
-  :is(a, button):hover > .mark rect:first-child {
-    transform: translateX(-1.6px) rotate(-28deg);
+  /* On arrival the wheel spins a little over half a turn to unlock, after a short pause. */
+  .mark[data-arrive] .wheel {
+    animation: unlock var(--motion-unlock) var(--ease-spring) var(--motion-fast) both;
   }
 
-  :is(a, button):hover > .mark rect:last-child {
-    transform: translateX(1.6px) rotate(28deg);
-  }
-
-  /* On arrival the sheets open from a closed stack, slowly, after a short pause. */
-  .mark[data-arrive] rect {
-    transition-duration: 700ms;
-    transition-delay: 160ms;
-  }
-
-  @starting-style {
-    .mark[data-arrive] rect:is(:first-child, :last-child) {
-      transform: none;
+  @keyframes unlock {
+    from {
+      transform: rotate(-216deg);
     }
   }
 }

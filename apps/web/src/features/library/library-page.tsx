@@ -69,7 +69,11 @@ export function LibraryPage(props: { children?: JSX.Element }) {
               <PeopleHeading
                 people={people()}
                 chosen={search.filter().personId ?? null}
-                onChoose={(id) => rearrange(() => search.set({ person: id }), results)}
+                onChoose={(id) => {
+                  if (id !== (search.filter().personId ?? null)) {
+                    void rearrange(() => search.set({ person: id }), results);
+                  }
+                }}
               />
             </div>
           </Show>

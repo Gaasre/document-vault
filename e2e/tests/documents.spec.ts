@@ -46,7 +46,12 @@ test("a document is uploaded, listed, previewed, downloaded, changed and deleted
   await expect(card).toBeVisible();
   expect(await page.evaluate(fitsTheScreen)).toBe(true);
 
-  await card.click();
+  // Choosing the person keeps their document, and the page answers at once: it once froze for four seconds.
+  await page
+    .getByRole("navigation", { name: "Whose documents" })
+    .getByRole("button", { name: person })
+    .click();
+  await card.click({ timeout: 2_000 });
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/documents\/[0-9a-f-]+$/);
   expect(await page.evaluate(fitsTheScreen)).toBe(true);

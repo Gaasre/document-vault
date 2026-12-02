@@ -12,6 +12,11 @@ import { onSettled } from "solid-js";
  *
  * While it runs the root carries `data-view-transition`, which strips the
  * cards' and the island's own names for screen changes.
+ *
+ * While the update runs the browser draws nothing, so requestAnimationFrame
+ * never fires there: an update that waited for a frame froze the page until
+ * the browser gave up on the transition, four seconds later. Updates wait with
+ * timers instead.
  */
 export function transition(update: () => unknown, kind?: "page" | "document"): Promise<void> {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -47,8 +52,8 @@ export function rearrange(update: () => void, watched: Element | undefined): Pro
         const done = () => {
           observer.disconnect();
           clearTimeout(timer);
-          // One frame more, so the new cards are laid out before the picture is taken.
-          requestAnimationFrame(() => resolve());
+          // One task more, so the rest of the same change lands before the picture is taken.
+          setTimeout(resolve);
         };
         const observer = new MutationObserver(done);
         const timer = setTimeout(done, 500);
@@ -68,7 +73,7 @@ function settled(): Promise<void> {
         resolve();
       });
     } catch {
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      setTimeout(resolve);
     }
   });
 }

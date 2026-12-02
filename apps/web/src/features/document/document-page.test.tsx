@@ -63,6 +63,20 @@ describe("a document", () => {
     ).toBeTruthy();
   });
 
+  test("shows the text read from its files", async () => {
+    const document = addDocument({ title: "Rental contract", text: "Mietvertrag\nMusterstraße 1" });
+    visit(`/documents/${document.id}`);
+    await screen.findByRole("heading", { name: "Rental contract", level: 1 });
+
+    screen.getByRole("button", { name: "More" }).click();
+    (await screen.findByRole("menuitem", { name: "Show the text inside" })).click();
+
+    const panel = await screen.findByRole("dialog", { name: "Text inside" });
+    expect(within(panel).getByText(/Mietvertrag\s+Musterstraße 1/).textContent).toBe(
+      "Mietvertrag\nMusterstraße 1",
+    );
+  });
+
   test("says when the document is gone", async () => {
     visit("/documents/no-such-document");
 

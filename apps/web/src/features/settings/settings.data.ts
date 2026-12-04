@@ -76,6 +76,18 @@ export function createTypes() {
   return { types, count, add, rename, remove };
 }
 
+/** The admin's API key, null until one is made, and making a new one. */
+export function createApiKey() {
+  const current = createMemo(() => api.apiKey.get());
+
+  const generate = action(function* () {
+    yield api.apiKey.generate();
+    refresh(current);
+  });
+
+  return { key: () => current().key, generate };
+}
+
 /** The vault's version, for the line at the bottom of Settings. */
 export function createSystemInfo() {
   return createMemo(() => api.system.info());

@@ -20,6 +20,8 @@ import {
 } from "./modules/documents/documents.service";
 import { createJobQueue, createWorker } from "./modules/jobs/jobs.service";
 import { previewJob } from "./modules/previews/previews.service";
+import { statsRoutes } from "./modules/stats/stats.routes";
+import type { StatsDeps } from "./modules/stats/stats.service";
 import { textJob } from "./modules/text/text.service";
 import { type ClientEnv, isAllowedOrigin, readClient, type TrustProxy } from "./platform/client";
 import type { Db } from "./platform/db";
@@ -43,7 +45,7 @@ export interface AppDeps {
   previewTools: PreviewTools;
   /** poppler and Tesseract, or a fake in tests. */
   textTools: TextTools;
-  /** Signs session cookies; generated into the data folder on first start. */
+  /** Signs session cookies, and the API key is worked out from it; generated into the data folder on first start. */
   authSecret: string;
   /** PUBLIC_URL and LOCAL_URL, those that are set. The API answers on these, or anywhere when empty. */
   allowedOrigins: readonly string[];
@@ -104,6 +106,12 @@ export function createApp(deps: AppDeps): Vault {
     db: deps.db,
     onRename: (typeId: string) => reindexDocumentsWith(documents, { typeId }),
   };
+  const stats: StatsDeps = {
+    db: deps.db,
+    documents,
+    secret: deps.authSecret,
+    allowedOrigins: deps.allowedOrigins,
+  };
   const worker = createWorker({
     queue: jobs,
     logger: deps.logger,
@@ -118,6 +126,7 @@ export function createApp(deps: AppDeps): Vault {
     accounts,
     docTypes,
     documents,
+    stats,
   });
   const rpcHandler = new RPCHandler(router, {
     plugins: [
@@ -171,6 +180,9 @@ export function createApp(deps: AppDeps): Vault {
   });
 
   app.get("/healthz", (c) => c.json({ status: "ok" }));
+
+  // Before the address check below: it answers dashboards on any address, as only the key opens it.
+  app.route("/", statsRoutes(stats));
 
   const knownAddressOnly = createMiddleware<ClientEnv>(async (c, next) => {
     const { origin } = c.var.client;

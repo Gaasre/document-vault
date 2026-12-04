@@ -38,13 +38,14 @@ A document is one real-world paper made of one or more ordered files.
 - Edit a document's details and add, remove or reorder its files; delete after confirming.
 - Works in desktop and phone browsers, at home over the local address and from anywhere through a public HTTPS address such as a Cloudflare Tunnel subdomain.
 - Installs as one Docker image with one data folder; updates by pulling a newer image, with the database upgraded automatically.
+- Gives a home dashboard its numbers, such as documents, storage and what was added lately, through a read-only API key the admin makes in Settings.
 
 ## Out of scope for v1
 
 Each of these was considered and left out on purpose. Adding one back needs a decision, not a drive-by pull request.
 
 - AI, auto-tagging or suggestions
-- Notifications, reminders, expiry dates and a dashboard
+- Notifications, reminders, expiry dates and a dashboard inside the app
 - Watched folders, email import and scanner integration
 - Share buttons and public share links (download only)
 - Private documents and per-person permissions

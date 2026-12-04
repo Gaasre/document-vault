@@ -14,6 +14,7 @@ export * from "./page-stage";
 export * from "./people-heading";
 export * from "./screen";
 export * from "./search-field";
+export * from "./secret-field";
 export * from "./segmented-control";
 export * from "./switch-field";
 export * from "./text-field";

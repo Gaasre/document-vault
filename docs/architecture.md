@@ -83,7 +83,7 @@ Modules talk to each other only through services. Wiring is plain function argum
 
 The API is written once, in `packages/contract`, as an oRPC contract with Zod schemas. The server implements it and the web app calls it through a typed client, so a renamed field breaks the build, not production. Errors are typed in the contract (`NOT_FOUND`, `CONFLICT`, `FORBIDDEN`, `PAYLOAD_TOO_LARGE`).
 
-Procedure groups: `system`, `setup`, `me`, `persons`, `people` (the admin's People list), `types`, `tags` and `documents`. Documents can be listed, searched and filtered (a page at a time by cursor), counted per filter value (`documents.facets`), read, created, edited one detail at a time (`documents.update`), given more files, reordered and trimmed (`addFiles`, `reorderFiles`, `removeFile`) and deleted (`documents.remove`). Types can be renamed, and removed once no document has them. Every call carries oRPC's `x-csrf-token` header, which a cross-site form cannot send, and the server refuses calls without it.
+Procedure groups: `system`, `setup`, `me`, `persons`, `people` (the admin's People list), `types`, `tags`, `documents` and `apiKey` (the admin's key for the stats route). Documents can be listed, searched and filtered (a page at a time by cursor), counted per filter value (`documents.facets`), read, created, edited one detail at a time (`documents.update`), given more files, reordered and trimmed (`addFiles`, `reorderFiles`, `removeFile`) and deleted (`documents.remove`). Types can be renamed, and removed once no document has them. Every call carries oRPC's `x-csrf-token` header, which a cross-site form cannot send, and the server refuses calls without it.
 
 Bytes do not go through oRPC. Plain Hono routes handle them, because `<img>` tags, caching, range requests and upload progress need ordinary HTTP:
 
@@ -96,12 +96,15 @@ Bytes do not go through oRPC. Plain Hono routes handle them, because `<img>` tag
 | `GET /api/files/:id/thumb`         | The small thumbnail for the list                                         |
 | `POST /api/auth/sign-in/email`     | Better Auth's sign-in; sets the session cookie                           |
 | `POST /api/auth/sign-out`          | Better Auth's sign-out; every other Better Auth route stays closed       |
+| `GET /api/stats`                   | The vault's numbers for a home dashboard, with the API key (see below)   |
 | `/rpc/*`                           | The oRPC handler                                                         |
 | `GET /healthz`                     | Health check for Docker                                                  |
 
 Adding a document takes two steps. Each file is uploaded on its own as soon as it is chosen, and the answer gives its id; then `documents.create` saves the details and claims the uploads, in order, in one transaction. Only the member who uploaded a file can claim it, and only files of a saved document are served.
 
 Every other path returns the web app's `index.html`; unknown `/api` and `/rpc` paths return 404.
+
+`GET /api/stats` is for a dashboard such as Homepage that polls the vault, so it is plain JSON behind `Authorization: Bearer <key>`, not a procedure: the number of documents, the size of their originals, how many are still being processed, how many were added on each of the last 7 days (in the server's time zone, `TZ`), the 5 newest with a link to each, and how many tags, types and people there are. Each number is one small query, a few milliseconds even for tens of thousands of documents, so there is no cache. The route answers on any address, not only `PUBLIC_URL` and `LOCAL_URL`, because a dashboard often calls the vault by its container name or IP address, and the key is what protects it ([ADR 20](adr/0020-read-only-api-key-for-stats.md)).
 
 ## Web app
 
@@ -114,7 +117,7 @@ A plain Vite single-page app with no server rendering: the vault sits behind sig
 | `/`              | Library: search box, filters and the list, newest added first |
 | `/new`           | Upload: drop files, order them, fill in the details           |
 | `/documents/:id` | Viewer, details and edit                                      |
-| `/settings`      | The People list, for the admin                                |
+| `/settings`      | The People list and the API key, for the admin                |
 | `/_ui`           | Component catalog, development builds only                    |
 
 Search text and filters live in the URL (`?q=&person=&type=&tag=&year=`). Reads are async memos over the client inside `<Loading>` boundaries; `isPending()` dims old results instead of flashing a spinner; writes are `action()` generators followed by `refresh()`; reordering and editing use `createOptimisticStore`. Uploads use `XMLHttpRequest` for progress events.
@@ -133,7 +136,7 @@ The look and feel is a separate design pass; the token names are fixed, and thei
 
 ## Data and storage
 
-About a dozen SQLite tables, plus Better Auth's four (`user`, `session`, `account`, `verification`): `person`, `doc_type`, `document`, `document_person`, `tag`, `document_tag`, `file`, `file_text`, `job`, `document_search` (FTS5) and `instance`. Ids are UUIDv7 text, times are UTC milliseconds, and a document's own date is a plain calendar date. SQLite runs in WAL mode with foreign keys on.
+About a dozen SQLite tables, plus Better Auth's four (`user`, `session`, `account`, `verification`): `person`, `doc_type`, `document`, `document_person`, `tag`, `document_tag`, `file`, `file_text`, `job`, `document_search` (FTS5), `api_key` and `instance`. Ids are UUIDv7 text, times are UTC milliseconds, and a document's own date is a plain calendar date. SQLite runs in WAL mode with foreign keys on.
 
 All app data lives under one mounted folder:
 
@@ -161,13 +164,14 @@ The documents module keeps the index, as it owns everything the index is made of
 
 ## Auth and access
 
-Better Auth owns passwords and sessions; our code owns the household rules. Every procedure and file route requires a session, except `setup.status` and `setup.createAdmin` (and the public `system.info`).
+Better Auth owns passwords and sessions; our code owns the household rules. Every procedure and file route requires a session, except `setup.status` and `setup.createAdmin` (and the public `system.info`), and `GET /api/stats`, which takes the API key instead.
 
 - **First run.** While no user exists, the web app shows `/setup`; `setup.createAdmin` checks again for zero users, and a partial unique index on `user.role` lets the database hold only one admin, so two racing setups cannot both win. The new admin is signed in straight away.
 - **People and accounts.** There is one list of people. A person is who documents belong to, and may also sign in: `person.user_id` links them to exactly one Better Auth user. The admin adds people, lets them sign in or stops it, sets new passwords for those who forgot theirs and removes people, through Better Auth's admin plugin for the account side. Everyone, the admin included, changes their own password with `me.changePassword`, which needs the current one and signs out their other devices. Stopping sign-in deletes the user and keeps the person and their documents; a person who still has documents cannot be removed. Public sign-up is off, and no endpoint changes roles.
 - **Sessions** are stored in the database and carried by an HttpOnly, SameSite=Lax cookie, marked `Secure` when the request came over HTTPS.
 - **Sign-ins** are rate limited per client IP: ten attempts a minute, after which the server answers 429 with the seconds to wait. Behind Cloudflare the client IP and HTTPS come from Cloudflare's headers, trusted only when `TRUST_PROXY=cloudflare`.
 - **Two addresses.** The vault answers on the public HTTPS address (`PUBLIC_URL`) and on a plain-HTTP local address at home (`LOCAL_URL`). Each keeps its own sign-in. Better Auth has no fixed base URL: each request is checked against the origin it was sent to. When either address is set, `/api` and `/rpc` refuse requests addressed to any other host (421) except `localhost`, which keeps DNS rebinding out.
+- **API key.** The admin makes one key in Settings, sees it again and copies it whenever needed, and regenerates it, which stops the old one at once. It reads `GET /api/stats` and nothing else: no session guard looks at the `Authorization` header. The key is not stored. The database holds a random seed, and the key is an HMAC of that seed under the auth secret in `secret.key`, so a copy of the database alone does not give it away.
 - **Serving files safely.** Originals download by default; only PDFs and images open inline, with `nosniff` and a sandboxing CSP. Every response carries a strict CSP (own origin only) and `frame-ancestors 'none'`.
 
 ## Deployment

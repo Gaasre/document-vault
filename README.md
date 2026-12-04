@@ -14,6 +14,7 @@ A small, self-hosted vault for a household's documents. Upload an ID scan, a pay
 - Finds documents with one search box over titles, tags and that text, filtered by person, type, tag and year.
 - Previews PDFs and photos in the browser and downloads the originals unchanged, one file at a time or all of a document's files as a ZIP.
 - Works in desktop and phone browsers. Everything is shared within the household; the admin decides who else can sign in.
+- Gives a home dashboard its numbers through `GET /api/stats` and a read-only API key the admin makes in Settings.
 
 It deliberately leaves out AI, notifications, folders, share links and multi-household setups. [docs/product.md](docs/product.md) lists the full scope.
 
@@ -39,10 +40,21 @@ Then open http://localhost:8080 (or your server's address). The first visit crea
 | `OCR_LANGS`     | `eng+fra+deu+ara` | Tesseract languages                                                                                          |
 | `MAX_UPLOAD_MB` | `95`              | Per-file limit, under Cloudflare's 100 MB request cap                                                        |
 | `LOG_LEVEL`     | `info`            | `debug`, `info`, `warn` or `error`                                                                           |
+| `TZ`            | `UTC`             | Time zone, such as `Europe/Berlin`, for the days in the dashboard stats                                      |
 
-Once `PUBLIC_URL` or `LOCAL_URL` is set, the vault answers only on the addresses that are set and on `localhost`, so set both if you use both.
+Once `PUBLIC_URL` or `LOCAL_URL` is set, the vault answers only on the addresses that are set and on `localhost`, so set both if you use both. The dashboard stats are the exception: they answer on any address, since only the API key opens them.
 
 No secret needs to be set: the auth secret is generated into the data folder on first start. Everything the vault stores lives under `/data`; back up that folder.
+
+### Dashboard stats
+
+The admin makes an API key under Settings, API key. A dashboard then reads the vault's numbers with it:
+
+```sh
+curl -H "Authorization: Bearer <key>" http://nas.local:8080/api/stats
+```
+
+The answer is JSON: `documents`, `storageBytes` (the originals' size), `processing` (documents whose previews or text are still being made), `addedLast7Days` (`date` and `count` for each day, today last), `recent` (the 5 newest, each with `title`, `addedAt` and a `url` that opens it), and the number of `tags`, `types` and `people`. The key reads these numbers and nothing else. Regenerating it stops the old one at once.
 
 ## Development
 

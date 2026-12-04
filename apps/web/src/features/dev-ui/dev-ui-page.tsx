@@ -22,6 +22,7 @@ import {
   OptionRow,
   PeopleHeading,
   SearchField,
+  SecretField,
   SegmentedControl,
   SwitchField,
   showToast,
@@ -153,7 +154,7 @@ export function DevUiPage() {
       </section>
 
       <section class={styles.section} aria-label="Fields">
-        <h2 class={styles.heading}>Field group, switch and segmented control</h2>
+        <h2 class={styles.heading}>Field group, secret, switch and segmented control</h2>
         <div class={styles.form}>
           <FieldGroup error={attempt() > 0 ? "Use 12 characters or more." : undefined} attempt={attempt()}>
             <TextField label="Email" name="email" type="email" />
@@ -162,6 +163,11 @@ export function DevUiPage() {
           <Button variant="primary" size="lg" onClick={() => setAttempt((count) => count + 1)}>
             Shake it
           </Button>
+          <SecretField
+            label="API key"
+            value="dv_example-key-for-the-catalog"
+            onCopy={() => showToast("Copied")}
+          />
           <SwitchField label="Can sign in" checked={canSignIn()} onChange={setCanSignIn} />
           <SegmentedControl
             label="Appearance"

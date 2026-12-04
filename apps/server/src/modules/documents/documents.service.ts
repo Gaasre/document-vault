@@ -19,12 +19,14 @@ import { docTypesById, findDocType } from "../doc-types/doc-types.service";
 import type { JobQueue } from "../jobs/jobs.service";
 import { findPerson, listPersons, personsById } from "../persons/persons.service";
 import {
+  addedSince,
   allDocumentRows,
   attachFile,
   clearSearchIndex,
   countDocuments,
   countDocumentsBy,
   countSearchEntries,
+  countTags,
   type DocumentRow,
   deleteDocumentRow,
   deleteFileRow,
@@ -43,7 +45,9 @@ import {
   type LibraryFilter,
   linkTag,
   listTagNames,
+  newestDocumentRows,
   personsOfDocuments,
+  savedFileTotals,
   saveFileText,
   setDocumentPersons,
   setFilePositions,
@@ -404,6 +408,20 @@ export function documentFacets(deps: DocumentsDeps, query: DocumentFilter = {}):
 /** Every tag in use, by name, to suggest while typing. */
 export function listTags(deps: DocumentsDeps): string[] {
   return listTagNames(deps.db).sort(byName);
+}
+
+/** The library in numbers, for the stats a dashboard reads; each is one small query. */
+export function libraryTotals(deps: DocumentsDeps, options: { addedSince: Date; newest: number }) {
+  const files = savedFileTotals(deps.db);
+  return {
+    documents: countDocuments(deps.db),
+    storageBytes: files.bytes,
+    processing: files.processingDocuments,
+    tags: countTags(deps.db),
+    /** When each document added since `addedSince` was added. */
+    added: addedSince(deps.db, options.addedSince),
+    newest: newestDocumentRows(deps.db, options.newest),
+  };
 }
 
 /** A file that belongs to a document, for downloading it or its previews. Uploads not yet saved are not served. */

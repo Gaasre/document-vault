@@ -59,6 +59,8 @@ export const vault = {
   refuseUploadsWith: undefined as string | undefined,
   /** Uploads wait half sent until `releaseUploads()`. */
   holdUploads: false,
+  /** The admin's API key for the stats route, null until one is made. */
+  apiKey: null as string | null,
 };
 
 let nextId = 1;
@@ -75,6 +77,7 @@ export function resetVault() {
   vault.documents = [];
   vault.refuseUploadsWith = undefined;
   vault.holdUploads = false;
+  vault.apiKey = null;
   releaseHeld = [];
   nextId = 1;
 }
@@ -632,6 +635,19 @@ const fakeApi = {
       const document = storedDocument(id);
       for (const fileId of document.fileIds) vault.files.delete(fileId);
       vault.documents = vault.documents.filter((candidate) => candidate !== document);
+    },
+  },
+  apiKey: {
+    get: async () => {
+      await reachable();
+      adminOnly();
+      return { key: vault.apiKey };
+    },
+    generate: async () => {
+      await reachable();
+      adminOnly();
+      vault.apiKey = `dv_test-key-${nextId++}`;
+      return { key: vault.apiKey };
     },
   },
 };

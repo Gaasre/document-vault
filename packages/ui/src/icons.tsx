@@ -152,6 +152,16 @@ export function EyeIcon() {
   );
 }
 
+/** Two sheets, one in front of the other, for copying. */
+export function CopyIcon() {
+  return (
+    <Line size={16} stroke={1.6}>
+      <rect x="5.5" y="5.5" width="8.5" height="8.5" rx="2" />
+      <path d="M10.5 3.6A1.8 1.8 0 0 0 8.8 2H3.8A1.8 1.8 0 0 0 2 3.8v5a1.8 1.8 0 0 0 1.6 1.7" />
+    </Line>
+  );
+}
+
 /** A sheet with a grid, for a file that has no picture. */
 export function SheetIcon() {
   return (

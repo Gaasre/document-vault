@@ -153,6 +153,22 @@
     }
   }
 
+  /* A line about a row, level with its name. */
+  .note {
+    max-width: 34rem;
+    margin: 9px 0 var(--space-4);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+  }
+
+  .address {
+    color: var(--color-text);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    overflow-wrap: anywhere;
+  }
+
   .problem {
     margin: 10px 4px 0;
     color: var(--color-danger);
@@ -180,6 +196,10 @@
 
     .rowTitle {
       line-height: 30px;
+    }
+
+    .note {
+      margin-top: 0;
     }
   }
 }

@@ -143,6 +143,7 @@ describe("a member who is not the admin", () => {
     visit("/settings");
     await screen.findByRole("heading", { name: "Settings" });
     expect(screen.queryByRole("list", { name: "People" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "API key" })).toBeNull();
   });
 
   test("changes their own password with the current one", async () => {
@@ -306,6 +307,42 @@ describe("the types list", () => {
     within(question).getByRole("button", { name: "Remove" }).click();
     await vi.waitFor(() => expect(screen.queryByRole("button", { name: /^Invoice,/ })).toBeNull());
     expect(vault.types.map((type) => type.name)).toContain("Contract");
+  });
+});
+
+describe("the admin's API key", () => {
+  test("is created, then shown and copied", async () => {
+    householdWithAdminSignedIn();
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    visit("/settings");
+
+    (await screen.findByRole("button", { name: "Create key" })).click();
+    await screen.findByText("API key hidden");
+    const key = vault.apiKey ?? "";
+    expect(screen.queryByText(key)).toBeNull();
+    screen.getByRole("button", { name: "Show API key" }).click();
+    await screen.findByText(key);
+    screen.getByRole("button", { name: "Copy API key" }).click();
+
+    await screen.findByText("Key copied");
+    expect(writeText).toHaveBeenCalledWith(key);
+    Reflect.deleteProperty(navigator, "clipboard");
+  });
+
+  test("is regenerated after asking, and the old one is gone", async () => {
+    householdWithAdminSignedIn();
+    vault.apiKey = "dv_old-key";
+    visit("/settings");
+
+    (await screen.findByRole("button", { name: "Regenerate key" })).click();
+    const dialog = await screen.findByRole("alertdialog", { name: "Regenerate the API key?" });
+    within(dialog).getByRole("button", { name: "Regenerate" }).click();
+    await screen.findByText("New key created");
+
+    expect(vault.apiKey).not.toBe("dv_old-key");
+    screen.getByRole("button", { name: "Show API key" }).click();
+    await screen.findByText(vault.apiKey ?? "");
   });
 });
 

@@ -5,6 +5,7 @@ import {
   MIN_PASSWORD_LENGTH,
   type PersonDetails,
   type SignInDetails,
+  STATS_PATH,
 } from "@document-vault/contract";
 import {
   ConfirmDialog,
@@ -16,7 +17,9 @@ import {
   MoreIcon,
   NameDialog,
   PlusIcon,
+  RetryIcon,
   Screen,
+  SecretField,
   SegmentedControl,
   SmallPlusIcon,
   SwitchField,
@@ -27,6 +30,7 @@ import { ORPCError } from "@orpc/client";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Match, Show, Switch, useContext } from "solid-js";
 import { auth } from "../../lib/api";
+import { copyToClipboard } from "../../lib/clipboard";
 import { errorMessage } from "../../lib/errors";
 import { useLibrarySearch } from "../../lib/library-search";
 import { loadPage } from "../../lib/page";
@@ -34,6 +38,7 @@ import { SessionContext, signedInMember } from "../../lib/session";
 import { applyTheme, savedTheme, type Theme } from "../../lib/theme";
 import {
   changeOwnPassword,
+  createApiKey,
   createPeople,
   createSystemInfo,
   createTypes,
@@ -43,7 +48,7 @@ import styles from "./settings-page.module.css";
 
 /**
  * Settings, over the library: the People list for the admin, or a member's own
- * account, then the types and how the app looks.
+ * account, then the types, how the app looks and, for the admin, the API key.
  */
 export function SettingsPage() {
   const library = useLibrarySearch();
@@ -74,6 +79,11 @@ export function SettingsPage() {
       <Row title="Appearance">
         <Appearance />
       </Row>
+      <Show when={me()?.role === "admin"}>
+        <Row title="API key">
+          <ApiKey />
+        </Row>
+      </Show>
       <p class={styles.footer}>
         {info().name} {info().version}
       </p>
@@ -715,6 +725,70 @@ async function refused(change: Promise<unknown>): Promise<void> {
 /** "1 document", "3 documents". */
 function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+/** The key a home dashboard reads the vault's numbers with. Only the admin sees it. */
+function ApiKey() {
+  const apiKey = createApiKey();
+  const [regenerating, setRegenerating] = createSignal(false);
+
+  async function create() {
+    try {
+      await apiKey.generate();
+      showToast("Key created");
+    } catch (error) {
+      showToast(errorMessage(error));
+    }
+  }
+
+  // Over plain HTTP the copy must happen while the press is handled, so the key is already here.
+  async function copy(key: string) {
+    try {
+      await copyToClipboard(key);
+      showToast("Key copied");
+    } catch {
+      showToast("Could not copy the key");
+    }
+  }
+
+  return (
+    <>
+      <p class={styles.note}>
+        A dashboard reads the vault's numbers at{" "}
+        <span class={styles.address}>{location.origin + STATS_PATH}</span>, sending this key as a Bearer
+        token. The key opens nothing else.
+      </p>
+      <Show
+        when={apiKey.key()}
+        fallback={
+          <button type="button" class={styles.quiet} onClick={create}>
+            <PlusIcon />
+            Create key
+          </button>
+        }
+      >
+        {(key) => (
+          <>
+            <SecretField label="API key" value={key()} onCopy={() => copy(key())} />
+            <button type="button" class={styles.quiet} onClick={() => setRegenerating(true)}>
+              <RetryIcon />
+              Regenerate key
+            </button>
+          </>
+        )}
+      </Show>
+      <ConfirmDialog
+        open={regenerating()}
+        onOpenChange={setRegenerating}
+        title="Regenerate the API key?"
+        description="The current key stops working at once. Dashboards that use it need the new one."
+        cancelLabel="Keep"
+        confirmLabel="Regenerate"
+        pendingLabel="Regenerating"
+        onConfirm={() => confirmed(apiKey.generate, "New key created")}
+      />
+    </>
+  );
 }
 
 function Appearance() {

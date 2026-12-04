@@ -29,12 +29,12 @@ import {
 import { useParams } from "@solidjs/router";
 import { createMemo, createSignal, Errored, For, Show } from "solid-js";
 import { type Choices, createChoices } from "../../lib/choices";
+import { copyToClipboard } from "../../lib/clipboard";
 import { errorMessage } from "../../lib/errors";
 import { fileExtension, formatCalendarDay, formatDay, formatFileSize } from "../../lib/format";
 import { useLibrarySearch } from "../../lib/library-search";
 import { refreshWhile } from "../../lib/poll";
 import { useGo } from "../../lib/view-transition";
-import { copyToClipboard } from "./clipboard";
 import { createSavedDocument, type SavedDocument } from "./document.data";
 import { DocumentFiles } from "./document-files";
 import styles from "./document-page.module.css";

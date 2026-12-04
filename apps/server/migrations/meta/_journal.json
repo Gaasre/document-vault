@@ -29,6 +29,13 @@
       "when": 1796208058365,
       "tag": "0003_document_persons",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796396696916,
+      "tag": "0004_api_key",
+      "breakpoints": true
     }
   ]
 }

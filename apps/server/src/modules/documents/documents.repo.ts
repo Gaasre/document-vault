@@ -5,7 +5,9 @@ import {
   desc,
   eq,
   getTableColumns,
+  gte,
   inArray,
+  isNotNull,
   isNull,
   like,
   lt,
@@ -54,6 +56,26 @@ export function deleteDocumentRow(db: Db, id: string): void {
 
 export function countDocuments(db: Db): number {
   return db.select({ count: count() }).from(document).get()?.count ?? 0;
+}
+
+/** The newest documents, newest first (ids are UUIDv7, so they sort in the order documents were added). */
+export function newestDocumentRows(db: Db, limit: number): Pick<DocumentRow, "id" | "title" | "createdAt">[] {
+  return db
+    .select({ id: document.id, title: document.title, createdAt: document.createdAt })
+    .from(document)
+    .orderBy(desc(document.id))
+    .limit(limit)
+    .all();
+}
+
+/** When each document added since `since` was added. */
+export function addedSince(db: Db, since: Date): Date[] {
+  return db
+    .select({ createdAt: document.createdAt })
+    .from(document)
+    .where(gte(document.createdAt, since))
+    .all()
+    .map((row) => row.createdAt);
 }
 
 // ---- Persons ---------------------------------------------------------------
@@ -281,6 +303,10 @@ export function tagsOfDocuments(
     .all();
 }
 
+export function countTags(db: Db): number {
+  return db.select({ count: count() }).from(tag).get()?.count ?? 0;
+}
+
 export function listTagNames(db: Db): string[] {
   return db
     .select({ name: tag.name })
@@ -374,6 +400,23 @@ export function unattachedFilesBefore(db: Db, before: Date): FileRow[] {
     .from(file)
     .where(and(isNull(file.documentId), lt(file.createdAt, before)))
     .all();
+}
+
+/**
+ * The size of every saved document's files, and how many documents still have
+ * a file whose previews or text are being made, in one pass over the files.
+ */
+export function savedFileTotals(db: Db): { bytes: number; processingDocuments: number } {
+  const pending = sql`${file.previewStatus} = 'pending' OR ${file.textStatus} = 'pending'`;
+  const row = db
+    .select({
+      bytes: sql<number>`coalesce(sum(${file.size}), 0)`,
+      processingDocuments: sql<number>`count(DISTINCT CASE WHEN ${pending} THEN ${file.documentId} END)`,
+    })
+    .from(file)
+    .where(isNotNull(file.documentId))
+    .get();
+  return { bytes: row?.bytes ?? 0, processingDocuments: row?.processingDocuments ?? 0 };
 }
 
 export function deleteFileRow(db: Db, id: string): void {

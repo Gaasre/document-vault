@@ -8,6 +8,7 @@ import { me, setup } from "./accounts";
 import { types } from "./doc-types";
 import { documents, tags } from "./documents";
 import { people, persons } from "./persons";
+import { apiKey } from "./stats";
 import { system } from "./system";
 
 export const contract = {
@@ -19,6 +20,7 @@ export const contract = {
   types,
   tags,
   documents,
+  apiKey,
 };
 
 export type Contract = typeof contract;
@@ -78,5 +80,6 @@ export {
   UploadedFileSchema,
 } from "./documents";
 export { type Person, type PersonDetails, PersonDetailsSchema, PersonSchema } from "./persons";
+export { STATS_PATH, type Stats, StatsSchema } from "./stats";
 export { type SystemInfo, SystemInfoSchema } from "./system";
 export { foldName } from "./text";

@@ -12,17 +12,17 @@
   },
   "dependencies": {
     "@document-vault/contract": "workspace:*",
-    "@orpc/server": "1.17.3",
-    "better-auth": "1.7.29",
-    "client-zip": "2.5.1",
+    "@orpc/server": "1.17.4",
+    "better-auth": "1.7.32",
+    "client-zip": "2.6.0",
     "drizzle-orm": "0.45.4",
-    "hono": "4.13.23",
+    "hono": "5.0.6",
     "sharp": "0.35.6",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@document-vault/fixtures": "workspace:*",
-    "@orpc/client": "1.17.3",
+    "@orpc/client": "1.17.4",
     "drizzle-kit": "0.31.11"
   }
 }
